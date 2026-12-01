@@ -49,6 +49,29 @@ import Testing
         #expect(MagnifierPlacement.side(for: CGPoint(x: 950, y: 60), panel: panel, in: bounds) == CGVector(dx: -1, dy: 1))
     }
 
+    @Test func staysOnItsSideNearTheEdge() {
+        let bounds = CGRect(x: 0, y: 0, width: 1000, height: 800)
+        let panel = CGSize(width: 92, height: 114)
+        let left = CGVector(dx: -1, dy: -1)
+        let right = CGVector(dx: 1, dy: -1)
+        let above = CGVector(dx: 1, dy: 1)
+        #expect(MagnifierPlacement.side(for: CGPoint(x: 870, y: 400), panel: panel, in: bounds, current: right) == right)
+        #expect(MagnifierPlacement.side(for: CGPoint(x: 870, y: 400), panel: panel, in: bounds, current: left) == left)
+        #expect(MagnifierPlacement.side(for: CGPoint(x: 885, y: 400), panel: panel, in: bounds, current: right) == left)
+        #expect(MagnifierPlacement.side(for: CGPoint(x: 844, y: 400), panel: panel, in: bounds, current: left) == right)
+        #expect(MagnifierPlacement.side(for: CGPoint(x: 500, y: 160), panel: panel, in: bounds, current: above) == above)
+        #expect(MagnifierPlacement.side(for: CGPoint(x: 500, y: 160), panel: panel, in: bounds, current: right) == right)
+        #expect(MagnifierPlacement.side(for: CGPoint(x: 500, y: 178), panel: panel, in: bounds, current: above) == right)
+    }
+
+    @Test func glideHeadsForItsTarget() {
+        var glide = MagnifierGlide()
+        #expect(glide.heading == nil)
+        _ = glide.side(toward: CGVector(dx: 1, dy: -1), at: 0, animates: true)
+        _ = glide.side(toward: CGVector(dx: -1, dy: -1), at: 0.01, animates: true)
+        #expect(glide.heading == CGVector(dx: -1, dy: -1))
+    }
+
     @Test func frameLeavesTheGapToTheCursor() {
         let frame = MagnifierPlacement.frame(
             for: CGPoint(x: 100, y: 300), panel: CGSize(width: 92, height: 114), side: CGVector(dx: 1, dy: -1)

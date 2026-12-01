@@ -781,7 +781,7 @@ final class OverlayView: NSView {
     }
 
     private func shownMagnifierSide(for point: CGPoint, panel: CGSize) -> CGVector {
-        let target = MagnifierPlacement.side(for: point, panel: panel, in: bounds)
+        let target = MagnifierPlacement.side(for: point, panel: panel, in: bounds, current: magnifierGlide.heading)
         let animates = !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
         let side = magnifierGlide.side(toward: target, at: CACurrentMediaTime(), animates: animates)
         if magnifierGlide.isGliding, glideLink == nil {

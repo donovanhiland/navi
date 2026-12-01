@@ -52,10 +52,13 @@ enum MagnifierPlacement {
     static let gap: CGFloat = 20
     static let margin: CGFloat = 4
     static let glideDuration: Double = 0.12
+    static let switchBack: CGFloat = 40
 
-    static func side(for point: CGPoint, panel: CGSize, in bounds: CGRect) -> CGVector {
-        let right = point.x + gap + panel.width <= bounds.maxX - margin
-        let below = point.y - gap - panel.height >= bounds.minY + margin
+    static func side(for point: CGPoint, panel: CGSize, in bounds: CGRect, current: CGVector? = nil) -> CGVector {
+        let rightSlack = (current?.dx ?? 1) < 0 ? switchBack : 0
+        let belowSlack = (current?.dy ?? -1) > 0 ? switchBack : 0
+        let right = point.x + gap + panel.width + rightSlack <= bounds.maxX - margin
+        let below = point.y - gap - panel.height - belowSlack >= bounds.minY + margin
         return CGVector(dx: right ? 1 : -1, dy: below ? -1 : 1)
     }
 
@@ -90,6 +93,7 @@ struct MagnifierGlide {
     private var active: (from: CGVector, to: CGVector, start: CFTimeInterval)?
 
     var isGliding: Bool { active != nil }
+    var heading: CGVector? { active?.to ?? lastSide }
 
     func isFinished(at time: CFTimeInterval) -> Bool {
         guard let active else { return true }

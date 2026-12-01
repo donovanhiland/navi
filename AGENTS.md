@@ -236,7 +236,8 @@ video editor.
   macOS would keep the normal pointer instead of the crosshair.
 - The area magnifier is a 76 pt rounded square, 9 pixels across, 20 pt right
   of and below the cursor, with a hex color strip. It glides to the other side
-  at a display edge. Right-drag: up/down resizes it, left/right zooms. Both
+  at a display edge and goes back only with 40 pt to spare, so it never
+  flips back and forth at the edge. Right-drag: up/down resizes it, left/right zooms. Both
   are kept (`capture.magnifierSize`, `capture.magnifierPixels`).
 - The screen freeze starts before the selection overlay is built. When Navi
   has no normal window open, it captures each display with a filter that

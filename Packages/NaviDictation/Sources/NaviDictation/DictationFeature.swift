@@ -11,6 +11,9 @@ public final class DictationFeature {
     private static let liveTextKey = "dictation.liveText"
     private static let pillGlowKey = "dictation.pillGlow"
     private static let learnWordsKey = "dictation.learnWords"
+    private static let numbersKey = "dictation.numbersAsDigits"
+    private static let listsKey = "dictation.formatLists"
+    private static let punctuationKey = "dictation.spokenPunctuation"
     private static let learnDelay: Duration = .seconds(5)
     nonisolated private static let logger = Logger(subsystem: "com.donovanhiland.navi", category: "Dictation")
 
@@ -97,6 +100,30 @@ public final class DictationFeature {
             UserDefaults.standard.set(newValue, forKey: Self.learnWordsKey)
             if newValue { learnSoon() }
         }
+    }
+
+    public var writesNumbersAsDigits: Bool {
+        get { UserDefaults.standard.object(forKey: Self.numbersKey) as? Bool ?? true }
+        set { UserDefaults.standard.set(newValue, forKey: Self.numbersKey) }
+    }
+
+    public var formatsLists: Bool {
+        get { UserDefaults.standard.object(forKey: Self.listsKey) as? Bool ?? true }
+        set { UserDefaults.standard.set(newValue, forKey: Self.listsKey) }
+    }
+
+    public var writesSpokenPunctuation: Bool {
+        get { UserDefaults.standard.object(forKey: Self.punctuationKey) as? Bool ?? true }
+        set { UserDefaults.standard.set(newValue, forKey: Self.punctuationKey) }
+    }
+
+    var formatting: DictationFormatting {
+        DictationFormatting(
+            numbers: writesNumbersAsDigits,
+            lists: formatsLists,
+            punctuation: writesSpokenPunctuation,
+            protectedTerms: (vocabulary.added + vocabulary.learned).map(\.text)
+        )
     }
 
     public var hasChosen: Bool { UserDefaults.standard.object(forKey: Self.enabledKey) != nil }
@@ -288,14 +315,15 @@ public final class DictationFeature {
                 Task { @MainActor in self?.showLiveText(text, for: id) }
             }
         }
+        let formatting = formatting
         let transcription = Task.detached { () -> Heard in
             let engine = await SpeechEngines.best()
             let name = String(describing: type(of: engine))
             if engine is ParakeetEngine {
-                return Heard(text: try await LiveDictation(onPartial: onPartial).transcribe(audio: stream), engine: name)
+                return Heard(text: try await LiveDictation(onPartial: onPartial, formatting: formatting).transcribe(audio: stream), engine: name)
             }
             let raw = try await engine.transcribe(audio: stream, onPartial: onPartial)
-            return Heard(text: await TextCleaner().clean(raw), engine: name)
+            return Heard(text: await TextCleaner(formatting: formatting).clean(raw), engine: name)
         }
         let app = NSWorkspace.shared.frontmostApplication
         let session = Session(

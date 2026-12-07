@@ -81,6 +81,23 @@ Desktop Icons). Not checked yet: the `⌥⇧⌘N` menu and a second display.
   common words turned into list words (bench word errors 8.0% to 22.1%); with
   the guards, 8.3% with 10 terms and 7.9% with 64, and the `terms` group goes
   from 67% to 83%.
+- Formatting (`Packages/NaviDictation/Sources/NaviDictation/Formatting/`):
+  rules only, no model, ported from Hex's iOS `HEXShared/Formatting` (English).
+  It runs on the whole dictation after the per-sentence cleanup, in this order:
+  spoken symbols and domains ("notes dot txt", "at sign", "name at example
+  dot com" once "email" or "address" was said), numbers, lists, spoken
+  punctuation. Three Settings switches, all on by default:
+  "Write Numbers as Digits" (`SpokenNumbers`: 10 and up, decimals, percents,
+  money, times with am/pm, years; one to nine stay words, as in normal
+  writing ("two options", "three customers"), unless a unit or measure
+  follows ("5 minutes", "1 mile", "3 GB"), Navi's change from Hex, which
+  writes "2 options";
+  vocabulary words stay as said), "Format Spoken Lists" (`SpokenLists`:
+  "first … second …", "number one …", "one, … two, …" become `1.` lines,
+  "bullet …" said twice or more becomes `- ` lines, the text before gets a
+  colon, "new line" and "new paragraph" break lines), and "Spoken Punctuation"
+  (`SpokenPunctuation`: comma, period, question mark, quotes, parentheses, with
+  guards for prose like "a period of time"). The bench takes `--no-format`.
 - `Packages/NaviDictation`: hold fn to talk, double-tap fn to lock ("Tap fn
   to Start and Stop" in Settings, off by default: one tap locks, the next press
   types), a 240 pt pill with an audio-reactive dot glow and live text (the

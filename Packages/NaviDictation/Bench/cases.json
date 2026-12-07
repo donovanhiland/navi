@@ -451,7 +451,90 @@
       "spoken": "Notes from the call with the Portland team. [[slnc 1500]] They want forty seats starting in March, and they asked if we can bill yearly instead of monthly. [[slnc 1500]] Their security lead needs a short document about how audio is handled, so I said we would send it by the twelfth. [[slnc 1500]] They also asked for a way to turn off dictation for everyone in the company, which we don't have yet. [[slnc 1500]] Their biggest worry is that the app pastes into the wrong window, so we should show them the clipboard restore and the escape key behavior in the demo. [[slnc 1500]] Next step is a follow up meeting on the third of February at two thirty.",
       "expected": [
         "Notes from the call with the Portland team. They want forty seats starting in March, and they asked if we can bill yearly instead of monthly. Their security lead needs a short document about how audio is handled, so I said we would send it by the twelfth. They also asked for a way to turn off dictation for everyone in the company, which we don't have yet. Their biggest worry is that the app pastes into the wrong window, so we should show them the clipboard restore and the escape key behavior in the demo. Next step is a follow up meeting on the third of February at two thirty.",
-        "Notes from the call with the Portland team. They want 40 seats starting in March, and they asked if we can bill yearly instead of monthly. Their security lead needs a short document about how audio is handled, so I said we would send it by the 12th. They also asked for a way to turn off dictation for everyone in the company, which we don't have yet. Their biggest worry is that the app pastes into the wrong window, so we should show them the clipboard restore and the escape key behavior in the demo. Next step is a follow-up meeting on 3 February at 2:30."
+        "Notes from the call with the Portland team. They want 40 seats starting in March, and they asked if we can bill yearly instead of monthly. Their security lead needs a short document about how audio is handled, so I said we would send it by the 12th. They also asked for a way to turn off dictation for everyone in the company, which we don't have yet. Their biggest worry is that the app pastes into the wrong window, so we should show them the clipboard restore and the escape key behavior in the demo. Next step is a follow-up meeting on 3 February at 2:30.",
+        "Notes from the call with the Portland team. They want 40 seats starting in March, and they asked if we can bill yearly instead of monthly. Their security lead needs a short document about how audio is handled, so I said we would send it by the twelfth. They also asked for a way to turn off dictation for everyone in the company, which we don't have yet. Their biggest worry is that the app pastes into the wrong window, so we should show them the clipboard restore and the escape key behavior in the demo. Next step is a follow up meeting on the 3rd of February at two thirty."
+      ]
+    },
+    {
+      "id": "numbers-1",
+      "category": "numbers",
+      "input": "i have one idea for the launch",
+      "expected": [
+        "I have one idea for the launch."
+      ]
+    },
+    {
+      "id": "numbers-2",
+      "category": "numbers",
+      "input": "we have two options",
+      "expected": [
+        "We have two options."
+      ]
+    },
+    {
+      "id": "numbers-3",
+      "category": "numbers",
+      "input": "it takes about fifteen minutes",
+      "expected": [
+        "It takes about 15 minutes."
+      ]
+    },
+    {
+      "id": "numbers-4",
+      "category": "numbers",
+      "input": "call me at seven thirty pm",
+      "expected": [
+        "Call me at 7:30 pm.",
+        "Call me at 7:30 PM."
+      ]
+    },
+    {
+      "id": "numbers-5",
+      "category": "numbers",
+      "input": "that one is mine",
+      "expected": [
+        "That one is mine."
+      ]
+    },
+    {
+      "id": "numbers-6",
+      "category": "numbers",
+      "input": "the file is two point five megabytes",
+      "expected": [
+        "The file is 2.5 megabytes."
+      ]
+    },
+    {
+      "id": "numbers-7",
+      "category": "numbers",
+      "input": "order three hundred and twelve units",
+      "expected": [
+        "Order 312 units."
+      ]
+    },
+    {
+      "id": "numbers-8",
+      "category": "numbers",
+      "input": "we shipped version two point one in twenty twenty six",
+      "expected": [
+        "We shipped version 2.1 in 2026."
+      ]
+    },
+    {
+      "id": "list-6",
+      "category": "list",
+      "input": "Next steps. First, write the tests. Second, fix the bug. Third, ship it.",
+      "expected": [
+        "Next steps.\n1. Write the tests\n2. Fix the bug\n3. Ship it",
+        "Next steps:\n1. Write the tests\n2. Fix the bug\n3. Ship it"
+      ]
+    },
+    {
+      "id": "list-7",
+      "category": "list",
+      "input": "Groceries, bullet, eggs, bullet, milk, bullet bread.",
+      "expected": [
+        "Groceries:\n- Eggs\n- Milk\n- Bread"
       ]
     }
   ]

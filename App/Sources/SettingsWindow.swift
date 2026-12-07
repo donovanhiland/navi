@@ -227,6 +227,23 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
                 detail: "Names and terms you copy help Parakeet hear them",
                 get: { dictation.learnsWords }, set: { dictation.learnsWords = $0 }, isShown: isOn
             ),
+            .init(
+                id: "writesNumbersAsDigits", title: "Write Numbers as Digits",
+                detail: "Twenty five dollars becomes $25; one idea stays one",
+                get: { dictation.writesNumbersAsDigits }, set: { dictation.writesNumbersAsDigits = $0 },
+                isShown: isOn
+            ),
+            .init(
+                id: "formatsLists", title: "Format Spoken Lists",
+                detail: "First, second or bullet make list lines; new line breaks",
+                get: { dictation.formatsLists }, set: { dictation.formatsLists = $0 }, isShown: isOn
+            ),
+            .init(
+                id: "writesSpokenPunctuation", title: "Spoken Punctuation",
+                detail: "Comma, period, question mark, and dot com become marks",
+                get: { dictation.writesSpokenPunctuation }, set: { dictation.writesSpokenPunctuation = $0 },
+                isShown: isOn
+            ),
         ]
     }
 

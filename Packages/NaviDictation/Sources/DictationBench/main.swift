@@ -39,6 +39,7 @@ let speeches = (values("--speech").first ?? "apple,parakeet")
 let save = flag("--save")
 let vocabulary = (values("--vocabulary").first ?? "").split(separator: ",").map(String.init)
 let showFailures = flag("--failures")
+let formatting: DictationFormatting = flag("--no-format") ? .off : DictationFormatting(protectedTerms: vocabulary)
 let scoreFiles = values("--score")
 let engines = (values("--engines").first ?? "rules,apple")
     .split(separator: ",")
@@ -115,7 +116,7 @@ for (source, inputs) in inputSets {
     for benchCase in cases {
         let input = inputs[benchCase.id] ?? benchCase.input
         let start = ContinuousClock.now
-        let output = await DictationPipeline.clean(input, with: engine)
+        let output = await DictationPipeline.clean(input, with: engine, formatting: formatting)
         let elapsed = ContinuousClock.now - start
         let milliseconds = Double(elapsed.components.seconds) * 1000 + Double(elapsed.components.attoseconds) / 1e15
         scores.append(Scoring.score(benchCase, output: output, milliseconds: milliseconds))

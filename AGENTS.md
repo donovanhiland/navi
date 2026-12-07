@@ -103,7 +103,16 @@ Desktop Icons). Not checked yet: the `⌥⇧⌘N` menu and a second display.
   history does not list the old copy again above the dictation). Each
   dictation is a `.dictation` item in the shared history. `⌥⇧V` (Hex's
   default, and a menu item; only while talk to type is on) pastes the last
-  dictation again. Speed: the pill shows on the
+  dictation again. Before the paste, Navi asks the front app what has focus
+  (`PasteTarget`, Accessibility). When nothing is focused, or the focus is
+  plainly not text (a web page, window, button, image), it skips ⌘V and shows
+  a small "Couldn't paste" card where the pill was, with the first two lines
+  of the text, Copy, and ✕ (`PasteFailedCard`). Copy puts the text on the
+  clipboard and shows "Copied". The card closes after 10 s, 3 s after the
+  mouse leaves it, on Esc, or on the next dictation; the text is in the
+  history either way. Without the Accessibility permission the same card
+  says "Needs Accessibility". An app that does not answer still gets the
+  paste. Speed: the pill shows on the
   press. By default (like Wispr Flow) the mic is set up ahead of time but off,
   so there is no mic dot between dictations; a press only starts it. "Keep
   Microphone Ready" (Settings, off by default; Hex's "Keep ready") keeps the mic

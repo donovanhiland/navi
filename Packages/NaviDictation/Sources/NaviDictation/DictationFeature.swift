@@ -18,6 +18,7 @@ public final class DictationFeature {
     private let triggerStore = DictationTriggerStore(defaults: .standard)
     private var isSuspended = false
     private let pill = DictationPill()
+    private let pasteFailed = PasteFailedCard()
     private let microphone = Microphone()
     private var monitor: FnKeyMonitor?
     private var session: Session?
@@ -196,12 +197,24 @@ public final class DictationFeature {
             onProblem?("No dictation yet.")
             return
         }
+        Task { await paste(text) }
+    }
+
+    @discardableResult
+    private func paste(_ text: String) async -> Bool {
         guard TextInserter.hasAccessibility else {
             TextInserter.requestAccessibility()
-            onProblem?("Navi needs the Accessibility permission to type your text.")
-            return
+            pasteFailed.show(text, reason: .needsAccessibility)
+            return true
         }
-        Task { await TextInserter.insert(text) }
+        let target = await PasteTarget.current()
+        guard !Task.isCancelled else { return false }
+        if target == .nowhere {
+            Self.logger.info("Nothing to type into, showing Copy")
+            pasteFailed.show(text, reason: .nowhereToPaste)
+            return true
+        }
+        return await TextInserter.insert(text)
     }
 
     public func borrowFnKey() { SystemFnKey.takeOver() }
@@ -219,7 +232,10 @@ public final class DictationFeature {
         if monitor == nil {
             monitor = FnKeyMonitor(
                 onAction: { [weak self] action in self?.handle(action) },
-                onIdleEscape: { [weak self] in self?.cancelProcessing(reason: "Esc") }
+                onIdleEscape: { [weak self] in
+                    self?.pasteFailed.hide()
+                    self?.cancelProcessing(reason: "Esc")
+                }
             )
         }
         let trigger = trigger
@@ -274,6 +290,7 @@ public final class DictationFeature {
             return
         }
 
+        pasteFailed.hide()
         pill.model.glowStyle = pillGlow
         pill.model.showsWords = showsLiveText
         pill.show()
@@ -396,13 +413,7 @@ public final class DictationFeature {
         )
         let text = heard.text
         guard !text.isEmpty else { return }
-        guard TextInserter.hasAccessibility else {
-            TextInserter.requestAccessibility()
-            onProblem?("Navi needs the Accessibility permission to type your text.")
-            inbox.add(text: text, kind: .dictation, sourceApp: session.sourceApp, sourceBundleID: session.sourceBundleID)
-            return
-        }
-        guard await TextInserter.insert(text) else { return }
+        guard await paste(text) else { return }
         inbox.add(text: text, kind: .dictation, sourceApp: session.sourceApp, sourceBundleID: session.sourceBundleID)
     }
 

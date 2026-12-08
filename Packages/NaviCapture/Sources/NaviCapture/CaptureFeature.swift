@@ -455,7 +455,7 @@ public final class CaptureFeature {
             inPlaceEditor = nil
             isBusy = false
             prepareAhead(after: 1)
-            sourceApp?.activate()
+            if NSApp.isActive { sourceApp?.activate() }
             if let (action, result) = result {
                 deliverEdited(result, action: action, on: screen, sourceApp: sourceApp)
             }

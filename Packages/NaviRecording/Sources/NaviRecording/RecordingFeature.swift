@@ -23,6 +23,7 @@ public final class RecordingFeature {
     private let bubble = CameraBubble()
     private var overlay: InputOverlay?
     private var pill: StopPill?
+    private var areaFrame: RecordingFrame?
     private let logger = Logger(subsystem: "com.donovanhiland.navi", category: "Recording")
 
     public init() {
@@ -141,6 +142,11 @@ public final class RecordingFeature {
                 self.pill = pill
                 var excludedIDs = excluded
                 if let id = pill.windowID { excludedIDs.insert(id) }
+                if case .area = region {
+                    let areaFrame = RecordingFrame(around: frame)
+                    self.areaFrame = areaFrame
+                    if let id = areaFrame.windowID { excludedIDs.insert(id) }
+                }
 
                 try await recorder.start(ScreenRecorder.Settings(
                     region: region, options: options, outputURL: try Self.newFileURL(),
@@ -188,6 +194,8 @@ public final class RecordingFeature {
     private func teardownOverlays() {
         pill?.remove()
         pill = nil
+        areaFrame?.remove()
+        areaFrame = nil
         overlay?.stop()
         overlay = nil
         bubble.hide()

@@ -160,7 +160,8 @@ Desktop Icons). Not checked yet: the `⌥⇧⌘N` menu and a second display.
 - `Packages/NaviRecording`: record bar, `SCStream` → MP4 (H.264/AAC), mic and
   computer audio (mixed to one track), camera bubble, click and key overlays,
   hide icons (starts from the Hide Desktop Icons setting), mute notifications,
-  red stop item in the menu bar, GIF, trim.
+  red stop item in the menu bar, a dashed red frame just outside a recorded
+  area while it records (`RecordingFrame`, left out of the video), GIF, trim.
   The app wires it to the capture overlay (`CaptureFeature.onRecordRequest`)
   and to video cards (`CaptureFeature.videoTools`, `showRecording`).
 

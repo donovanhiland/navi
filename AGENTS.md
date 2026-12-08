@@ -655,10 +655,16 @@ A second native app with the same features, look, and behavior, under `windows/`
 feature map (Mac way and Windows way for every feature), the key map, steps W0 to W7,
 and decisions D1 to D10. All ten recommendations were approved on 2026-11-16.
 
-Status: **W0 in progress.** `Navi.Core` (history, settings, key map, menu model) is
-built and tested. The tray app (`windows/App`) runs on a GitHub Windows runner: the
-`Ctrl+Alt+Shift+N` menu, Settings, and its toggles work there. No Windows test machine
-is set up yet.
+Status: **W0 in progress, first part of W2 built.** `Navi.Core` (history, settings, key
+map, key plan, selection math, menu model) is built and tested. The tray app
+(`windows/App`) runs on a GitHub Windows runner: the `Ctrl+Alt+Shift+N` menu, Settings,
+and its toggles work there. Capture Area and Capture Fullscreen work from the menu and
+their keys, checked on a Windows 11 PC with two 150% displays: Area freezes every
+display, dims it, and takes the dragged box (Esc or right click cancels; a click
+without a drag does nothing yet); Fullscreen takes the display under the mouse. Both
+save a `screenshot` item to history and copy the PNG when Copy to Clipboard is on.
+Not built yet: window mode (Space), the magnifier, the corner card, and WGC capture
+(shots use GDI `BitBlt` for now).
 
 - **Stack (D1):** C# on .NET 10 with WPF, UI written in code (no XAML), Win32 through
   `LibraryImport` for now. Windows 11 22H2 and later, x64 and ARM64 (D9).
@@ -680,7 +686,13 @@ is set up yet.
   area (Space for window), `PrtSc` fullscreen, `Ctrl+PrtSc` all-in-one, `Win+V`
   history. Mac-style: `Ctrl+Shift+3/4/5`. Both: `Ctrl+Alt+Shift+4/T/5` for scrolling,
   text, record, and `Ctrl+Alt+Shift+N` for the menu at the mouse. The table is
-  `KeyMap` in `Navi.Core`.
+  `KeyMap` in `Navi.Core`. `HotKeyPlan` picks the keys to take: only built actions,
+  and the system screenshot keys (`PrtSc`, `Ctrl+PrtSc`, `Win+Shift+S`) only while
+  "Use PrtSc and Win+Shift+S" is on. Those go through a low-level keyboard hook
+  (`KeyboardHook`), because Explorer owns `Win+Shift+S` and `RegisterHotKey` fails
+  for it; the hook swallows the key before Explorer and Snipping Tool see it. Windows
+  removes the hook when Navi quits or crashes, so the keys go back with no watchdog
+  and no registry change. Other keys use `RegisterHotKey` (`HotKeys`).
 - **Talk to type (D2):** hold Right Alt (Right Ctrl on AltGr layouts), with a menu
   mask key so the Alt menu never opens. Cleanup uses rules, plus an optional
   download of a small local model (D5).

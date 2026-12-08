@@ -55,7 +55,7 @@ public sealed class HotKeys : IDisposable
         | (modifiers.HasFlag(KeyModifiers.Shift) ? Native.ModShift : 0)
         | (modifiers.HasFlag(KeyModifiers.Win) ? Native.ModWin : 0);
 
-    private static bool TryVirtualKey(string key, out uint vk)
+    internal static bool TryVirtualKey(string key, out uint vk)
     {
         vk = key switch
         {

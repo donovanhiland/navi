@@ -18,6 +18,8 @@ public sealed class HotKeys : IDisposable
 
     public event EventHandler<NaviAction>? Pressed;
 
+    public IntPtr Handle => window.Handle;
+
     public bool Register(NaviAction action, Shortcut shortcut)
     {
         ArgumentNullException.ThrowIfNull(shortcut);
@@ -55,7 +57,7 @@ public sealed class HotKeys : IDisposable
         | (modifiers.HasFlag(KeyModifiers.Shift) ? Native.ModShift : 0)
         | (modifiers.HasFlag(KeyModifiers.Win) ? Native.ModWin : 0);
 
-    private static bool TryVirtualKey(string key, out uint vk)
+    internal static bool TryVirtualKey(string key, out uint vk)
     {
         vk = key switch
         {

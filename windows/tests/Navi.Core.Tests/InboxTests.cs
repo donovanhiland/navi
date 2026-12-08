@@ -163,3 +163,29 @@ public sealed class InboxTests : IDisposable
         Assert.Empty(inbox.Items);
     }
 }
+
+public class InboxMoveTests
+{
+    [Fact]
+    public void Moving_a_file_in_keeps_it_as_a_recording()
+    {
+        var directory = Path.Combine(Path.GetTempPath(), "navi-move-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(directory);
+        try
+        {
+            var source = Path.Combine(directory, "take.mp4");
+            File.WriteAllBytes(source, [1, 2, 3, 4]);
+            var inbox = new Inbox(Path.Combine(directory, "store"));
+            var item = inbox.MoveFileIn(source, "mp4", CaptureKind.Recording);
+            Assert.NotNull(item);
+            Assert.False(File.Exists(source));
+            Assert.Equal(CaptureKind.Recording, item.Kind);
+            Assert.Equal([1, 2, 3, 4], inbox.FileData(item.Id));
+            Assert.Equal(item.Id, new Inbox(Path.Combine(directory, "store")).Items[0].Id);
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+}

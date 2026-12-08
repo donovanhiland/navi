@@ -21,7 +21,7 @@ public static class NaviInput
 '@
 
 $root = Split-Path -Parent $PSScriptRoot
-$exe = Join-Path $root 'App/bin/Release/net10.0-windows/Navi.exe'
+$exe = Join-Path $root 'App/bin/Release/net10.0-windows10.0.22621.0/Navi.exe'
 if (-not (Test-Path $exe)) { throw "Build Release first: $exe is missing" }
 New-Item -ItemType Directory -Force $Out | Out-Null
 $data = Join-Path $env:APPDATA 'Navi'

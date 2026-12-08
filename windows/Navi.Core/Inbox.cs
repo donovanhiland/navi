@@ -76,6 +76,30 @@ public sealed partial class Inbox
         return item;
     }
 
+    public CaptureItem? MoveFileIn(string sourcePath, string fileExtension, CaptureKind kind, string? sourceApp = null, DateTimeOffset? now = null)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(sourcePath);
+        ArgumentException.ThrowIfNullOrWhiteSpace(fileExtension);
+        var at = now ?? DateTimeOffset.UtcNow;
+        var id = Guid.NewGuid();
+        var name = $"{HistoryJson.IdString(id)}.{fileExtension}";
+        string hash;
+        try
+        {
+            System.IO.Directory.CreateDirectory(FilesDirectory);
+            using (var stream = File.OpenRead(sourcePath)) hash = Convert.ToHexStringLower(SHA256.HashData(stream));
+            File.Move(sourcePath, Path.Combine(FilesDirectory, name), overwrite: true);
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            LogFileWriteFailed(logger, name, error);
+            return null;
+        }
+        var item = new CaptureItem(id, kind, at, at, 1, false, null, name, sourceApp, null, hash);
+        Insert(item);
+        return item;
+    }
+
     public bool UpdateFile(Guid id, byte[] data)
     {
         ArgumentNullException.ThrowIfNull(data);

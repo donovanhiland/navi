@@ -655,10 +655,63 @@ A second native app with the same features, look, and behavior, under `windows/`
 feature map (Mac way and Windows way for every feature), the key map, steps W0 to W7,
 and decisions D1 to D10. All ten recommendations were approved on 2026-11-16.
 
-Status: **W0 in progress.** `Navi.Core` (history, settings, key map, menu model) is
-built and tested. The tray app (`windows/App`) runs on a GitHub Windows runner: the
-`Ctrl+Alt+Shift+N` menu, Settings, and its toggles work there. No Windows test machine
-is set up yet.
+Status: **W0 in progress; W1, W2, and W5 built; W3, W4, and W6 partly built.**
+`Navi.Core` (history, settings, key map, key plan, selection math, magnifier placement,
+history filter, PNG encoder, file names, markup geometry, scroll stitcher, backdrop
+layout, dictation text, menu model) is built and tested. All of the below was checked
+on a Windows 11 PC with 4K and portrait 150% displays:
+
+- **Capture (W2):** `Win+Shift+S` freezes every display and dims it. The window under
+  the cursor is spotlit with a purple ring and an app name and size pill that glides
+  between windows; a click takes that window with nothing on top of it (`WindowShot`,
+  `PrintWindow` with full content, frozen-screen fallback), a drag takes an area,
+  Space switches to window mode, Esc or right click cancels. The magnifier follows the
+  cursor (`MagnifierPlacement`). `PrtSc` takes the display under the mouse. Shots copy
+  to the clipboard (CF_DIB first, PNG added when encoded), save a `screenshot` item,
+  and show a corner card (`CornerCards`: Copy, Save, Pin, Annotate, Show in Explorer,
+  Close, Ctrl+C/S/P/E/W while hovered, drag out, right-click menu with Copy Text and
+  Background). Cards, pins, pickers, bars, the pill, and toasts are
+  `WDA_EXCLUDEFROMCAPTURE`, so they never show in a shot. Hide Desktop Icons hides the
+  real icons for the grab (D8). Pickers take focus back if another app grabs it in
+  their first 400 ms, and give it back to the previous window on Esc.
+- **All-in-one (`Ctrl+PrtSc`):** the Mac bar with Area, Window, Fullscreen, Scrolling,
+  Text, Color, Record, Timer, and Cancel (`AllInOneBar`).
+- **Extras and scrolling (W4, part):** pin to screen (`PinBoard`), Capture Text on
+  `Ctrl+Alt+Shift+T` with Windows OCR (D7, `TextRecognizer`), self-timer
+  (`Countdown`), Pick Color on `Ctrl+Alt+Shift+C`, toasts (`Toast`), scrolling capture
+  on `Ctrl+Alt+Shift+4` (`ScrollCapture`, `ScrollStitcher`), and the background tool
+  (`BackdropEditor`: the Mac gradients, padding, corners, shadow, aspect, auto
+  balance). Not built: QR codes, background pictures and presets.
+- **Markup (W3, part):** `MarkupEditor` has every Mac tool and letter, the eight
+  colors, three sizes, select, move, delete, restyle, undo and redo; Done updates the
+  history item and the card. Not built: resize handles, rotate, flip, resize, combine,
+  `.navi` files, and editing in place.
+- **History (W1):** `ClipboardWatcher` keeps text and images (skips Navi's own
+  `Navi.Own` copies and password manager items). `Win+V` opens `HistoryPicker` at the
+  mouse with the Maccy keys, scope chips, and a preview; Enter pastes into the window
+  that was in front.
+- **Talk to type (W5):** hold Right Alt (Right Ctrl in Settings) through the keyboard
+  hook; the mic is read with WASAPI (`AudioCapture`), Parakeet TDT 0.6B v3 int8 runs
+  on the CPU through sherpa-onnx (`SpeechModel`, `Transcriber`; the model downloads
+  once, 650 MB, to `%LOCALAPPDATA%\Navi\Models` on the first key press, and leaves
+  memory after 15 idle minutes), `DictationText` cleans the text, and `Dictation`
+  pastes it and puts the old clipboard back (`ClipboardSnapshot`). Tap to lock, Esc
+  cancels, silence is skipped. Not built: live words, sentence passes while talking,
+  model cleanup, vocabulary, the AltGr check, and Paste Last Dictation.
+- **Recording (W6, part):** `Ctrl+Alt+Shift+5` picks an area, shows the record bar
+  (Mic, Fullscreen, size, Record), and records H.264 MP4 at 30 fps with the cursor and
+  AAC sound (computer audio and the mic, mixed) through Media Foundation
+  (`ScreenRecorder`, `MediaWriter`). The tray icon turns into a stop button. No camera,
+  click and key overlays, GIF, or trim yet.
+
+Speed: the screen is read with DXGI desktop duplication (`DesktopDuplication`, GDI
+`BitBlt` fallback, closed after 10 idle minutes), the keyboard hook has its own
+thread, PNGs encode in parallel row bands, the area picker redraws only what changed,
+and everything after the grab runs off the UI thread. Each step logs to `timing.log`
+in the data folder (`Timing`). Numbers are in `docs/performance.md`.
+
+Not built yet: the rest of W3, W4, and W6 listed above, and changing shortcuts in
+Settings. The app targets `net10.0-windows10.0.22621.0` for the WinRT OCR API.
 
 - **Stack (D1):** C# on .NET 10 with WPF, UI written in code (no XAML), Win32 through
   `LibraryImport` for now. Windows 11 22H2 and later, x64 and ARM64 (D9).
@@ -680,7 +733,15 @@ is set up yet.
   area (Space for window), `PrtSc` fullscreen, `Ctrl+PrtSc` all-in-one, `Win+V`
   history. Mac-style: `Ctrl+Shift+3/4/5`. Both: `Ctrl+Alt+Shift+4/T/5` for scrolling,
   text, record, and `Ctrl+Alt+Shift+N` for the menu at the mouse. The table is
-  `KeyMap` in `Navi.Core`.
+  `KeyMap` in `Navi.Core`. `HotKeyPlan` picks the keys to take: only built actions,
+  and the system screenshot keys (`PrtSc`, `Ctrl+PrtSc`, `Win+Shift+S`) only while
+  "Use PrtSc and Win+Shift+S" is on. Those go through a low-level keyboard hook
+  (`KeyboardHook`), because Explorer owns `Win+Shift+S` and `RegisterHotKey` fails
+  for it; the hook swallows the key before Explorer and Snipping Tool see it. Windows
+  removes the hook when Navi quits or crashes, so the keys go back with no watchdog
+  and no registry change. Any shortcut with Win (such as `Win+V`) also goes through the
+  hook, since Explorer owns those. Other keys use `RegisterHotKey` (`HotKeys`). The hook
+  runs on its own thread, so a busy UI thread can never make Windows drop it.
 - **Talk to type (D2):** hold Right Alt (Right Ctrl on AltGr layouts), with a menu
   mask key so the Alt menu never opens. Cleanup uses rules, plus an optional
   download of a small local model (D5).

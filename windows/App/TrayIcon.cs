@@ -9,10 +9,15 @@ public sealed class TrayIcon : IDisposable
     private readonly Forms.NotifyIcon notifyIcon;
     private readonly Icon icon;
     private readonly IntPtr iconHandle;
+    private readonly Icon stopIcon;
+    private readonly IntPtr stopHandle;
+    private readonly string tooltip;
 
     public TrayIcon(string tooltip)
     {
+        this.tooltip = tooltip;
         (icon, iconHandle) = DrawIcon();
+        (stopIcon, stopHandle) = DrawStopIcon();
         notifyIcon = new Forms.NotifyIcon { Icon = icon, Text = tooltip, Visible = true };
         notifyIcon.MouseUp += (_, e) =>
         {
@@ -28,6 +33,29 @@ public sealed class TrayIcon : IDisposable
         notifyIcon.Dispose();
         icon.Dispose();
         Native.DestroyIcon(iconHandle);
+        stopIcon.Dispose();
+        Native.DestroyIcon(stopHandle);
+    }
+
+    public void SetRecording(bool recording)
+    {
+        notifyIcon.Icon = recording ? stopIcon : icon;
+        notifyIcon.Text = recording ? "Navi: recording. Click to stop" : tooltip;
+    }
+
+    private static (Icon Icon, IntPtr Handle) DrawStopIcon()
+    {
+        using var bitmap = new Bitmap(32, 32);
+        using (var g = Graphics.FromImage(bitmap))
+        {
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            g.Clear(Color.Transparent);
+            using var red = new SolidBrush(Color.FromArgb(239, 68, 68));
+            g.FillEllipse(red, 2, 2, 28, 28);
+            g.FillRectangle(Brushes.White, 11, 11, 10, 10);
+        }
+        var handle = bitmap.GetHicon();
+        return (Icon.FromHandle(handle), handle);
     }
 
     private static (Icon Icon, IntPtr Handle) DrawIcon()

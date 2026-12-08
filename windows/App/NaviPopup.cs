@@ -19,7 +19,9 @@ public class NaviPopup : Window
     private readonly StackPanel rows = new();
     private System.Drawing.Point anchorPixels;
     private PopupAnchor anchor;
+    private static readonly TimeSpan GraceAfterOpen = TimeSpan.FromMilliseconds(400);
     private bool closing;
+    private long placedAt;
 
     public NaviPopup(double width)
     {
@@ -102,6 +104,13 @@ public class NaviPopup : Window
     private void CloseIfNothingActive()
     {
         if (closing) return;
+        if (placedAt == 0 || System.Diagnostics.Stopwatch.GetElapsedTime(placedAt) < GraceAfterOpen)
+        {
+            if (IsActive || (Child?.IsActive ?? false) || (ParentPopup?.IsActive ?? false)) return;
+            var handle = new WindowInteropHelper(this).Handle;
+            if (handle != IntPtr.Zero) Native.BringToFront(handle);
+            return;
+        }
         if (IsActive || (Child?.IsActive ?? false) || (ParentPopup?.IsActive ?? false)) return;
         CloseAll();
     }
@@ -131,5 +140,6 @@ public class NaviPopup : Window
         Opacity = 1;
         Activate();
         Native.SetForegroundWindow(handle);
+        placedAt = System.Diagnostics.Stopwatch.GetTimestamp();
     }
 }

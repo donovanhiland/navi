@@ -14,4 +14,4 @@ if ($Mode -eq 'fresh' -and (Test-Path $data)) { Remove-Item -Recurse -Force $dat
 
 dotnet build (Join-Path $root 'App/App.csproj') -c Debug
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-Start-Process (Join-Path $root 'App/bin/Debug/net10.0-windows/Navi Dev.exe')
+Start-Process (Join-Path $root 'App/bin/Debug/net10.0-windows10.0.22621.0/Navi Dev.exe')

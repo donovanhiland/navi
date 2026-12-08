@@ -170,7 +170,27 @@ public sealed class SettingsWindow : Window
             Toggle("Copy to Clipboard", null, s.CopyToClipboard, x => x with { CopyToClipboard = !x.CopyToClipboard }),
             Toggle("Mark Up Before Copying", "Area shots open the markup tools in place", s.EditAfterCapture, x => x with { EditAfterCapture = !x.EditAfterCapture }));
         Group("While capturing",
-            Toggle("Hide Desktop Icons", "Leaves desktop icons out of shots; the real desktop does not change", s.HideDesktopIcons, x => x with { HideDesktopIcons = !x.HideDesktopIcons }));
+            Toggle("Hide Desktop Icons", "Leaves desktop icons out of shots; they hide for a moment while Navi takes the shot", s.HideDesktopIcons, x => x with { HideDesktopIcons = !x.HideDesktopIcons }));
+        var folder = CaptureFiles.SaveFolder(s.SaveFolder, ScreenCapture.ScreenshotsFolder(), Environment.GetFolderPath(Environment.SpecialFolder.MyPictures));
+        var buttons = new StackPanel { Orientation = Orientation.Horizontal };
+        if (s.SaveFolder is not null)
+        {
+            var reset = PanelRows.SmallButton("Reset");
+            reset.Margin = new Thickness(0, 0, 6, 0);
+            reset.MouseLeftButtonUp += (_, e) =>
+            {
+                e.Handled = true;
+                store.Update(x => x with { SaveFolder = null });
+            };
+            buttons.Children.Add(reset);
+        }
+        buttons.Children.Add(PanelRows.SmallButton("Change…"));
+        Group("Saving",
+            Row("Save Folder", folder, buttons, ChooseSaveFolder));
+        Group("Recording",
+            Toggle("Record Computer Audio", "Sound playing on this PC goes into recordings", s.RecordComputerAudio, x => x with { RecordComputerAudio = !x.RecordComputerAudio }),
+            Toggle("Record Microphone", "Also the Mic button in the record bar", s.RecordMicrophone, x => x with { RecordMicrophone = !x.RecordMicrophone }),
+            Toggle("Show Clicks in Recordings", "A ring where you click", s.RecordShowClicks, x => x with { RecordShowClicks = !x.RecordShowClicks }));
     }
 
     private void TalkToTypePage()
@@ -192,7 +212,7 @@ public sealed class SettingsWindow : Window
         var s = store.Current;
         var change = PanelRows.SmallButton("Change…");
         change.Opacity = 0.5;
-        change.ToolTip = "Comes with the clipboard step (W1)";
+        change.ToolTip = "Changing the history key is not built yet";
         var shortcut = new StackPanel { Orientation = Orientation.Horizontal };
         shortcut.Children.Add(PanelRows.Shortcut(KeyMap.Get(s.ShortcutStyle, NaviAction.OpenHistory).Display));
         shortcut.Children.Add(change);
@@ -325,6 +345,17 @@ public sealed class SettingsWindow : Window
     private static ShortcutStyle Next(ShortcutStyle style) => style == ShortcutStyle.Windows ? ShortcutStyle.MacStyle : ShortcutStyle.Windows;
 
     private static TalkKey Next(TalkKey key) => key == TalkKey.RightAlt ? TalkKey.RightCtrl : TalkKey.RightAlt;
+
+    private void ChooseSaveFolder()
+    {
+        using var dialog = new System.Windows.Forms.FolderBrowserDialog
+        {
+            Description = "Where Save puts shots and recordings",
+            UseDescriptionForTitle = true,
+            SelectedPath = store.Current.SaveFolder ?? ScreenCapture.ScreenshotsFolder() ?? string.Empty,
+        };
+        if (dialog.ShowDialog() == System.Windows.Forms.DialogResult.OK) store.Update(x => x with { SaveFolder = dialog.SelectedPath });
+    }
 
     private void ClearHistory()
     {

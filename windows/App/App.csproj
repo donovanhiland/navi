@@ -1,7 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
-    <TargetFramework>net10.0-windows</TargetFramework>
+    <TargetFramework>net10.0-windows10.0.22621.0</TargetFramework>
+    <SupportedOSPlatformVersion>10.0.19041.0</SupportedOSPlatformVersion>
     <UseWPF>true</UseWPF>
     <UseWindowsForms>true</UseWindowsForms>
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
@@ -17,6 +18,8 @@
     <DefineConstants>$(DefineConstants);NAVI_DEV</DefineConstants>
   </PropertyGroup>
   <PropertyGroup Condition="'$(Configuration)' != 'Debug'">
+    <PublishReadyToRun>true</PublishReadyToRun>
+    <TieredPGO>true</TieredPGO>
     <AssemblyName>Navi</AssemblyName>
   </PropertyGroup>
   <ItemGroup>
@@ -24,7 +27,11 @@
     <Using Remove="System.Drawing" />
   </ItemGroup>
   <ItemGroup>
+    <PublishReadyToRunExclude Include="Microsoft.Windows.SDK.NET.dll" />
+  </ItemGroup>
+  <ItemGroup>
     <PackageReference Include="Velopack" Version="1.2.0" />
+    <PackageReference Include="org.k2fsa.sherpa.onnx" Version="2.0.3" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../Navi.Core/Navi.Core.csproj" />

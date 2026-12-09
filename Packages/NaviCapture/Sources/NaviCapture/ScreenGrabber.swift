@@ -238,21 +238,27 @@ enum ScreenGrabber {
     nonisolated static func onScreenWindows(primaryHeight: CGFloat) -> [OnScreenWindow] {
         let options: CGWindowListOption = [.optionOnScreenOnly, .excludeDesktopElements]
         guard let list = CGWindowListCopyWindowInfo(options, kCGNullWindowID) as? [[String: Any]] else { return [] }
-        return list.compactMap { info in
-            guard (info[kCGWindowLayer as String] as? Int) == 0,
-                  (info[kCGWindowAlpha as String] as? Double ?? 1) > 0,
-                  let number = info[kCGWindowNumber as String] as? CGWindowID,
-                  let boundsInfo = info[kCGWindowBounds as String] as? NSDictionary,
-                  let bounds = CGRect(dictionaryRepresentation: boundsInfo),
-                  bounds.width > 20, bounds.height > 20
-            else { return nil }
-            return OnScreenWindow(
-                id: number,
-                frame: CaptureGeometry.flip(bounds, primaryHeight: primaryHeight),
-                appName: info[kCGWindowOwnerName as String] as? String ?? "",
-                ownerPID: info[kCGWindowOwnerPID as String] as? pid_t ?? 0
-            )
-        }
+        return list.compactMap { pickableWindow($0, primaryHeight: primaryHeight) }
+    }
+
+    nonisolated static let systemOwners: Set<String> = ["Dock", "Window Server", "WindowManager"]
+
+    nonisolated static func pickableWindow(_ info: [String: Any], primaryHeight: CGFloat) -> OnScreenWindow? {
+        let owner = info[kCGWindowOwnerName as String] as? String ?? ""
+        guard (info[kCGWindowLayer as String] as? Int) == 0,
+              (info[kCGWindowAlpha as String] as? Double ?? 1) > 0,
+              !systemOwners.contains(owner),
+              let number = info[kCGWindowNumber as String] as? CGWindowID,
+              let boundsInfo = info[kCGWindowBounds as String] as? NSDictionary,
+              let bounds = CGRect(dictionaryRepresentation: boundsInfo),
+              bounds.width > 20, bounds.height > 20
+        else { return nil }
+        return OnScreenWindow(
+            id: number,
+            frame: CaptureGeometry.flip(bounds, primaryHeight: primaryHeight),
+            appName: owner,
+            ownerPID: info[kCGWindowOwnerPID as String] as? pid_t ?? 0
+        )
     }
 
     private static func capture(_ screen: NSScreen, source: Source, sourceRect: CGRect? = nil) async throws -> CapturedImage {

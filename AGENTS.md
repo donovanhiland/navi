@@ -228,6 +228,9 @@ video editor.
   between windows (`WindowHighlight`). A click (under 5 pt of movement) picks
   that window, the same as Space window mode; a drag selects an area, even
   inside a window. Capture Text and scrolling capture have no highlight.
+  System windows (owners Dock, WindowManager, Window Server) are never picked:
+  in Show Desktop the Dock covers the screen with a clear layer-0 window, and
+  picking it gave an empty shot (`ScreenGrabber.pickableWindow`).
 - In the `⇧⌘5` all-in-one bar, a dragged area stays on screen, like macOS,
   then press the bar's Capture (or Copy Text, Start Scrolling) button or
   Return. Picking Record hands the area to the record bar at once; in Record

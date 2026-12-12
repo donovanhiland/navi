@@ -29,11 +29,16 @@ public final class ClipboardFeature {
     }
 
     public func showPanel() {
-        if !panel.isVisible { panel.show() }
+        if !panel.isVisible { openPanel() }
     }
 
     public func togglePanel() {
-        if panel.isVisible { panel.hide() } else { panel.show() }
+        if panel.isVisible { panel.hide() } else { openPanel() }
+    }
+
+    private func openPanel() {
+        watcher.check()
+        panel.show()
     }
 
     public static var hasAccessibility: Bool { Paster.hasAccessibility }

@@ -46,12 +46,15 @@ public final class VocabularyStore {
         update(vocabulary.removing(id))
     }
 
-    public func learn(from texts: [String]) {
-        learn(from: texts) { SystemDictionary.knows($0) }
+    public func learn(from texts: [String]) async {
+        await learn(from: texts) { SystemDictionary.knows($0) }
     }
 
-    func learn(from texts: [String], isKnownWord: (String) -> Bool) {
-        let sightings = WordLearner.sightings(in: texts, isKnownWord: isKnownWord)
+    func learn(from texts: [String], isKnownWord: (String) -> Bool) async {
+        let reading = Task.detached(priority: .utility) { WordLearner.repeatedWords(in: texts) }
+        let words = await withTaskCancellationHandler { await reading.value } onCancel: { reading.cancel() }
+        guard !Task.isCancelled else { return }
+        let sightings = WordLearner.unknown(words, isKnownWord: isKnownWord)
         guard !sightings.isEmpty else { return }
         update(vocabulary.learning(sightings))
     }

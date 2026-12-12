@@ -10,14 +10,23 @@ struct VocabularyStoreTests {
     let noEngine: VocabularyStore.Apply = { _ in }
 
     @Test("words survive a restart")
-    func persists() {
+    func persists() async {
         let store = VocabularyStore(url: url, apply: noEngine)
         store.add("Navi", soundsLike: ["navy"])
-        store.learn(from: ["ask Donovan now", "and Donovan again"], isKnownWord: { _ in false })
+        await store.learn(from: ["ask Donovan now", "and Donovan again"], isKnownWord: { _ in false })
         let reopened = VocabularyStore(url: url, apply: noEngine)
         #expect(reopened.vocabulary == store.vocabulary)
         #expect(reopened.added.map(\.text) == ["Navi"])
         #expect(reopened.learned.map(\.text) == ["Donovan"])
+    }
+
+    @Test("learning that is cancelled leaves the list alone")
+    func cancelledLearning() async {
+        let store = VocabularyStore(url: url, apply: noEngine)
+        let learning = Task { await store.learn(from: ["ask Donovan now", "and Donovan again"], isKnownWord: { _ in false }) }
+        learning.cancel()
+        await learning.value
+        #expect(store.learned.isEmpty)
     }
 
     @Test("an unreadable file is kept aside and the list starts empty")

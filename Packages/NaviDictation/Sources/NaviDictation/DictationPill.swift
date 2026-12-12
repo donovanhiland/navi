@@ -113,11 +113,11 @@ private struct LiveTextLine: View {
 @MainActor
 final class DictationPill {
     let model = PillModel()
-    private var panel: NSPanel?
+    private(set) var panel: NSPanel?
 
     func show() {
         model.reset()
-        self.panel?.orderOut(nil)
+        if let panel { discard(panel) }
         let panel = makePanel()
         self.panel = panel
         position(panel)
@@ -134,11 +134,17 @@ final class DictationPill {
         NSAnimationContext.runAnimationGroup({ context in
             context.duration = 0.15
             panel.animator().alphaValue = 0
-        }, completionHandler: { [weak panel] in
+        }, completionHandler: { [weak self, weak panel] in
             MainActor.assumeIsolated {
-                if let panel, panel.alphaValue == 0 { panel.orderOut(nil) }
+                if let panel, panel.alphaValue == 0 { self?.discard(panel) }
             }
         })
+    }
+
+    private func discard(_ panel: NSPanel) {
+        panel.orderOut(nil)
+        panel.contentView = nil
+        if self.panel === panel { self.panel = nil }
     }
 
     private func makePanel() -> NSPanel {

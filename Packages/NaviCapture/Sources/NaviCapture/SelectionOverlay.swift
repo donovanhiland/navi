@@ -232,7 +232,10 @@ final class SelectionSession {
         overlays = []
         let heldModeBar = modeBar
         let close = { [modeBar] in
-            for overlay in closing { overlay.orderOut(nil) }
+            for overlay in closing {
+                overlay.orderOut(nil)
+                overlay.overlayView.stopMotion()
+            }
             modeBar?.orderOut(nil)
         }
         modeBar = nil
@@ -927,8 +930,14 @@ final class OverlayView: NSView {
         glideLink = nil
     }
 
+    func stopMotion() {
+        resetMagnifierMotion()
+        revealLink?.invalidate()
+        revealLink = nil
+    }
+
     @objc private func glideStep() {
-        needsDisplay = true
+        refreshDisplay()
         guard magnifierGlide.isFinished(at: CACurrentMediaTime()) else { return }
         glideLink?.invalidate()
         glideLink = nil

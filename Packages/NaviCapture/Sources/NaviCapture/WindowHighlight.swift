@@ -14,7 +14,7 @@ final class WindowHighlight {
     private var fromAlpha: CGFloat = 0
     private var toAlpha: CGFloat = 0
     private var startTime: CFTimeInterval = 0
-    private var timer: Timer?
+    private(set) var timer: Timer?
 
     private static let glideDuration: CFTimeInterval = 0.14
     private static let cornerRadius: CGFloat = 12
@@ -61,8 +61,12 @@ final class WindowHighlight {
 
     private func startTimer() {
         guard timer == nil else { return }
-        let timer = Timer(timeInterval: 1.0 / 120.0, repeats: true) { [weak self] _ in
-            MainActor.assumeIsolated { self?.tick() }
+        let timer = Timer(timeInterval: 1.0 / 120.0, repeats: true) { [weak self] timer in
+            guard let self else {
+                timer.invalidate()
+                return
+            }
+            MainActor.assumeIsolated { self.tick() }
         }
         RunLoop.main.add(timer, forMode: .common)
         self.timer = timer

@@ -21,27 +21,33 @@ public enum WordLearner {
     static let sentenceEnders: Set<Character> = [".", "!", "?"]
 
     public static func sightings(in texts: [String], isKnownWord: (String) -> Bool) -> [Sighting] {
+        unknown(repeatedWords(in: texts), isKnownWord: isKnownWord)
+    }
+
+    static func repeatedWords(in texts: [String]) -> [Sighting] {
         var counts: [String: Int] = [:]
         var spellings: [String: [String: Int]] = [:]
         for text in texts where !looksLikeCode(text) {
+            if Task.isCancelled { return [] }
             for word in candidates(in: text) {
                 let key = word.lowercased()
                 counts[key, default: 0] += 1
                 spellings[key, default: [:]][word, default: 0] += 1
             }
         }
-        var known: [String: Bool] = [:]
         return counts
             .filter { $0.value >= minimumSightings }
             .compactMap { key, count -> Sighting? in
                 guard let spelling = spellings[key]?.max(by: { ($0.value, $1.key) < ($1.value, $0.key) })?.key else {
                     return nil
                 }
-                let isKnown = known[key] ?? isKnownWord(spelling)
-                known[key] = isKnown
-                return isKnown ? nil : Sighting(text: spelling, count: count)
+                return Sighting(text: spelling, count: count)
             }
             .sorted { ($1.count, $0.text) < ($0.count, $1.text) }
+    }
+
+    static func unknown(_ words: [Sighting], isKnownWord: (String) -> Bool) -> [Sighting] {
+        words.filter { !isKnownWord($0.text) }
     }
 
     static func looksLikeCode(_ text: String) -> Bool {

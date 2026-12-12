@@ -453,6 +453,230 @@
         "Notes from the call with the Portland team. They want forty seats starting in March, and they asked if we can bill yearly instead of monthly. Their security lead needs a short document about how audio is handled, so I said we would send it by the twelfth. They also asked for a way to turn off dictation for everyone in the company, which we don't have yet. Their biggest worry is that the app pastes into the wrong window, so we should show them the clipboard restore and the escape key behavior in the demo. Next step is a follow up meeting on the third of February at two thirty.",
         "Notes from the call with the Portland team. They want 40 seats starting in March, and they asked if we can bill yearly instead of monthly. Their security lead needs a short document about how audio is handled, so I said we would send it by the 12th. They also asked for a way to turn off dictation for everyone in the company, which we don't have yet. Their biggest worry is that the app pastes into the wrong window, so we should show them the clipboard restore and the escape key behavior in the demo. Next step is a follow-up meeting on 3 February at 2:30."
       ]
+    },
+    {
+      "id": "confusable-1",
+      "category": "confusable",
+      "input": "can we check the mac mini and make sure the builds are running",
+      "expected": [
+        "Can we check the mac mini and make sure the builds are running."
+      ]
+    },
+    {
+      "id": "confusable-2",
+      "category": "confusable",
+      "input": "have you tried the new version of the app yet",
+      "expected": [
+        "Have you tried the new version of the app yet."
+      ]
+    },
+    {
+      "id": "confusable-3",
+      "category": "confusable",
+      "input": "check this on a live production version of the dashboard",
+      "expected": [
+        "Check this on a live production version of the dashboard."
+      ]
+    },
+    {
+      "id": "confusable-4",
+      "category": "confusable",
+      "input": "tell me the migration ran and that it went live",
+      "expected": [
+        "Tell me the migration ran and that it went live."
+      ]
+    },
+    {
+      "id": "confusable-5",
+      "category": "confusable",
+      "input": "show me what we've done so far on the release",
+      "expected": [
+        "Show me what we've done so far on the release."
+      ]
+    },
+    {
+      "id": "confusable-6",
+      "category": "confusable",
+      "input": "i think the ones that we've already merged are fine",
+      "expected": [
+        "I think the ones that we've already merged are fine."
+      ]
+    },
+    {
+      "id": "confusable-7",
+      "category": "confusable",
+      "input": "there is a little space between the main floor and the second mat",
+      "expected": [
+        "There is a little space between the main floor and the second mat."
+      ]
+    },
+    {
+      "id": "confusable-8",
+      "category": "confusable",
+      "input": "cancel the rerun of the main lint job",
+      "expected": [
+        "Cancel the rerun of the main lint job."
+      ]
+    },
+    {
+      "id": "confusable-9",
+      "category": "confusable",
+      "input": "i signed up through the website and signed on last night",
+      "expected": [
+        "I signed up through the website and signed on last night."
+      ]
+    },
+    {
+      "id": "confusable-10",
+      "category": "confusable",
+      "input": "run the sign on process one more time",
+      "expected": [
+        "Run the sign on process one more time."
+      ]
+    },
+    {
+      "id": "confusable-11",
+      "category": "confusable",
+      "input": "it looks like she is talking in the daytime",
+      "expected": [
+        "It looks like she is talking in the daytime."
+      ]
+    },
+    {
+      "id": "confusable-12",
+      "category": "confusable",
+      "input": "push the commit and then come date them in the log",
+      "expected": [
+        "Push the commit and then come date them in the log."
+      ]
+    },
+    {
+      "id": "confusable-13",
+      "category": "confusable",
+      "input": "open the code and read the description",
+      "expected": [
+        "Open the code and read the description."
+      ]
+    },
+    {
+      "id": "confusable-14",
+      "category": "confusable",
+      "input": "i was listening to the recording this morning",
+      "expected": [
+        "I was listening to the recording this morning."
+      ]
+    },
+    {
+      "id": "confusable-15",
+      "category": "confusable",
+      "input": "they are paying for it with a master card",
+      "expected": [
+        "They are paying for it with a master card."
+      ]
+    },
+    {
+      "id": "confusable-16",
+      "category": "confusable",
+      "input": "we should try it and trust the result",
+      "expected": [
+        "We should try it and trust the result."
+      ]
+    },
+    {
+      "id": "confusable-17",
+      "category": "confusable",
+      "input": "call the mailer and ask about the mail",
+      "expected": [
+        "Call the mailer and ask about the mail."
+      ]
+    },
+    {
+      "id": "confusable-18",
+      "category": "confusable",
+      "input": "that was a tie and then they went home",
+      "expected": [
+        "That was a tie and then they went home."
+      ]
+    },
+    {
+      "id": "confusable-19",
+      "category": "confusable",
+      "input": "put the powder in the box on the truck line",
+      "expected": [
+        "Put the powder in the box on the truck line."
+      ]
+    },
+    {
+      "id": "confusable-20",
+      "category": "confusable",
+      "input": "he may go to the barber shop in june",
+      "expected": [
+        "He may go to the barber shop in june."
+      ]
+    },
+    {
+      "id": "confusable-21",
+      "category": "confusable",
+      "input": "the sky was clear and the cloud was gone",
+      "expected": [
+        "The sky was clear and the cloud was gone."
+      ]
+    },
+    {
+      "id": "confusable-22",
+      "category": "confusable",
+      "input": "send the message to the team and wait",
+      "expected": [
+        "Send the message to the team and wait."
+      ]
+    },
+    {
+      "id": "jargon-1",
+      "category": "jargon",
+      "input": "we moved the members over from gymdesk last week",
+      "expected": [
+        "We moved the members over from Gymdesk last week."
+      ]
+    },
+    {
+      "id": "jargon-2",
+      "category": "jargon",
+      "input": "put it behind cloudflare and test it again",
+      "expected": [
+        "Put it behind Cloudflare and test it again."
+      ]
+    },
+    {
+      "id": "jargon-3",
+      "category": "jargon",
+      "input": "the nucbox is running the builds tonight",
+      "expected": [
+        "The NucBox is running the builds tonight."
+      ]
+    },
+    {
+      "id": "jargon-4",
+      "category": "jargon",
+      "input": "we store the files in supabase now",
+      "expected": [
+        "We store the files in Supabase now."
+      ]
+    },
+    {
+      "id": "jargon-5",
+      "category": "jargon",
+      "input": "the parser reads the comdata file first",
+      "expected": [
+        "The parser reads the Comdata file first."
+      ]
+    },
+    {
+      "id": "jargon-6",
+      "category": "jargon",
+      "input": "ask oosterhuis to look at the invoice",
+      "expected": [
+        "Ask Oosterhuis to look at the invoice."
+      ]
     }
   ]
 }

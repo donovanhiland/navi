@@ -3,6 +3,13 @@ import Foundation
 public struct BoostTerm: Equatable, Sendable {
     public let text: String
     public let soundsLike: [String]
+    public let isLearned: Bool
+
+    public init(text: String, soundsLike: [String], isLearned: Bool = false) {
+        self.text = text
+        self.soundsLike = soundsLike
+        self.isLearned = isLearned
+    }
 }
 
 public struct VocabularyTerm: Codable, Equatable, Identifiable, Sendable {
@@ -67,18 +74,21 @@ public struct Vocabulary: Codable, Equatable, Sendable {
 
     public let terms: [VocabularyTerm]
     public let forgotten: [String]
+    public let learnedRules: Int
 
     public static let empty = Vocabulary(terms: [], forgotten: [])
 
-    public init(terms: [VocabularyTerm], forgotten: [String] = []) {
+    public init(terms: [VocabularyTerm], forgotten: [String] = [], learnedRules: Int = WordLearner.rulesVersion) {
         self.terms = terms
         self.forgotten = forgotten
+        self.learnedRules = learnedRules
     }
 
     public init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         terms = try container.decodeIfPresent([VocabularyTerm].self, forKey: .terms) ?? []
         forgotten = try container.decodeIfPresent([String].self, forKey: .forgotten) ?? []
+        learnedRules = try container.decodeIfPresent(Int.self, forKey: .learnedRules) ?? 0
     }
 
     public var added: [VocabularyTerm] { terms.filter { $0.source == .added } }
@@ -86,7 +96,9 @@ public struct Vocabulary: Codable, Equatable, Sendable {
     public var learned: [VocabularyTerm] { Self.ranked(terms.filter { $0.source == .learned }) }
 
     public var boostTerms: [BoostTerm] {
-        (added + learned).prefix(Self.engineLimit).map { BoostTerm(text: $0.text, soundsLike: $0.soundsLike) }
+        (added + learned).prefix(Self.engineLimit).map {
+            BoostTerm(text: $0.text, soundsLike: $0.soundsLike, isLearned: $0.source == .learned)
+        }
     }
 
     public static func key(_ text: String) -> String {
@@ -116,13 +128,13 @@ public struct Vocabulary: Codable, Equatable, Sendable {
             lastSeenAt: now
         )
         let others = terms.filter { $0.key != key }
-        return Vocabulary(terms: others + [term], forgotten: forgotten.filter { $0 != key })
+        return Vocabulary(terms: others + [term], forgotten: forgotten.filter { $0 != key }, learnedRules: learnedRules)
     }
 
     public func removing(_ id: UUID) -> Vocabulary {
         guard let term = terms.first(where: { $0.id == id }) else { return self }
         let remembered = term.source == .learned ? Array((forgotten + [term.key]).suffix(Self.forgottenLimit)) : forgotten
-        return Vocabulary(terms: terms.filter { $0.id != id }, forgotten: remembered)
+        return Vocabulary(terms: terms.filter { $0.id != id }, forgotten: remembered, learnedRules: learnedRules)
     }
 
     public func learning(_ sightings: [WordLearner.Sighting], now: Date = .now) -> Vocabulary {
@@ -144,7 +156,15 @@ public struct Vocabulary: Codable, Equatable, Sendable {
         let learnedInOrder = keptLearned.sorted {
             (originalOrder[$0.key] ?? Int.max, $0.text) < (originalOrder[$1.key] ?? Int.max, $1.text)
         }
-        return Vocabulary(terms: keptAdded + learnedInOrder, forgotten: forgotten)
+        return Vocabulary(terms: keptAdded + learnedInOrder, forgotten: forgotten, learnedRules: learnedRules)
+    }
+
+    func droppingLearned(_ junk: Set<String>, rules: Int) -> Vocabulary {
+        Vocabulary(
+            terms: terms.filter { $0.source == .added || !junk.contains($0.key) },
+            forgotten: forgotten,
+            learnedRules: rules
+        )
     }
 
     static func ranked(_ terms: [VocabularyTerm], newestFirst: Bool = false) -> [VocabularyTerm] {

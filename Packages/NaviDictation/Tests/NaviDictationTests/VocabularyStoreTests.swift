@@ -44,6 +44,29 @@ struct VocabularyStoreTests {
         #expect(store.add("Navi"))
         #expect(!store.add("Navi"))
     }
+
+    @Test("a list from an older version loses its junk once, and keeps added words")
+    func dropsJunk() async throws {
+        let json = """
+        {"terms":[
+          {"text":"Miami","source":"added"},
+          {"text":"Miami Beach","source":"added"},
+          {"text":"Verizon","source":"learned","sightings":2},
+          {"text":"AKIAEXAMPLE0KEY1234","source":"learned","sightings":2},
+          {"text":"Desription","source":"learned","sightings":3},
+          {"text":"Gymdesk","source":"learned","sightings":2}
+        ]}
+        """
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try Data(json.utf8).write(to: url)
+        let store = VocabularyStore(url: url, apply: noEngine)
+        await store.dropJunk()
+        #expect(store.added.map(\.text) == ["Miami", "Miami Beach"])
+        #expect(store.learned.map(\.text) == ["Gymdesk"])
+        let reopened = VocabularyStore(url: url, apply: noEngine)
+        #expect(reopened.vocabulary == store.vocabulary)
+        #expect(reopened.vocabulary.learnedRules == WordLearner.rulesVersion)
+    }
 }
 
 @MainActor

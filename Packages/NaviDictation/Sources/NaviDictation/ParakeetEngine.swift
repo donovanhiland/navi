@@ -95,36 +95,26 @@ actor ParakeetModel {
         return (text.trimmingCharacters(in: .whitespacesAndNewlines), tokens)
     }
 
-    static let boostConfig = VocabularyRescorer.Config(
-        shortTermCbwTaperPivot: 5,
-        spotterRescueMinSimilarity: 0.30,
-        spotterRescueMultiWordMinSimilarity: 0.50,
-        spotterRescueEnabled: false
-    )
-
     private var boostTerms: [BoostTerm] = []
-    private var boosting: VocabularyBoostingSession?
+    private var booster: VocabularyBooster?
     private var ctcLoading: Task<CtcModels, any Error>?
 
-    var boostedTermCount: Int { boosting?.vocabulary.terms.count ?? 0 }
+    var boostedTermCount: Int { booster?.termCount ?? 0 }
 
     func setVocabulary(_ terms: [BoostTerm]) async {
         guard terms != boostTerms else { return }
         boostTerms = terms
         guard !terms.isEmpty else {
-            boosting = nil
+            booster = nil
             Self.logger.info("Vocabulary off: the list is empty")
             return
         }
         do {
             let models = try await ctcModels()
-            let context = CustomVocabularyContext(terms: terms.map {
-                CustomVocabularyTerm(text: $0.text, aliases: $0.soundsLike.isEmpty ? nil : $0.soundsLike)
-            })
-            let session = try await VocabularyBoostingSession(vocabulary: context, ctcModels: models, config: Self.boostConfig)
+            let next = try await VocabularyBooster(terms: terms, models: models)
             guard terms == boostTerms else { return }
-            boosting = session
-            Self.logger.info("Vocabulary ready: \(session.vocabulary.terms.count) of \(terms.count) terms")
+            booster = next
+            Self.logger.info("Vocabulary ready: \(next.termCount) of \(terms.count) terms")
         } catch {
             if terms == boostTerms { boostTerms = [] }
             Self.logger.error("Vocabulary could not load: \(error.localizedDescription, privacy: .public)")
@@ -144,17 +134,26 @@ actor ParakeetModel {
     }
 
     private func boosted(_ text: String, timings: [TokenTiming], samples: [Float]) async -> String {
-        guard let boosting, !timings.isEmpty else { return text }
+        guard let booster, !timings.isEmpty else { return text }
         let start = ContinuousClock.now
-        guard let output = await boosting.rescore(text: text, tokenTimings: timings, audioSamples: samples) else {
+        do {
+            let result = try await booster.boost(text, timings: timings, samples: samples)
+            if !result.applied.isEmpty || !result.rejected.isEmpty {
+                let applied = Self.summary(result.applied)
+                let rejected = Self.summary(result.rejected)
+                Self.logger.info(
+                    "Vocabulary in \((ContinuousClock.now - start).milliseconds) ms: \(result.applied.count) swapped (\(applied, privacy: .private)), \(result.rejected.count) kept as heard (\(rejected, privacy: .private))"
+                )
+            }
+            return result.text
+        } catch {
+            Self.logger.error("Vocabulary failed: \(error.localizedDescription, privacy: .public)")
             return text
         }
-        let applied = output.replacements.filter(\.shouldReplace)
-        if output.wasModified {
-            let swaps = applied.map { "\($0.originalWord) -> \($0.replacementWord ?? "")" }.joined(separator: ", ")
-            Self.logger.info("Vocabulary in \((ContinuousClock.now - start).milliseconds) ms: \(swaps, privacy: .private)")
-        }
-        return output.text
+    }
+
+    private static func summary(_ swaps: [VocabularySwap]) -> String {
+        swaps.map { "\($0.heard) -> \($0.term)" }.joined(separator: ", ")
     }
 
     private func takeTurn() async {

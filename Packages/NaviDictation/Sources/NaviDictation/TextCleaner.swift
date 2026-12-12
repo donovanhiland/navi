@@ -114,25 +114,21 @@ struct TextCleaner: Sendable {
         guard !candidate.isEmpty else { return false }
         let ratio = Double(candidate.count) / Double(max(basic.count, 1))
         guard ratio >= 0.5, ratio <= 1.3 else { return false }
-        return share(of: candidate, in: basic) >= minimumSharedWords
+        return unsaidWords(in: candidate, comparedTo: basic).isEmpty
     }
 
-    static let minimumSharedWords = 0.9
-
-    static func share(of text: String, in other: String) -> Double {
-        let original = words(in: text)
-        guard !original.isEmpty else { return 1 }
-        var available = Dictionary(words(in: other).map { ($0, 1) }, uniquingKeysWith: +)
-        let found = original.filter { word in
-            guard let count = available[word], count > 0 else { return false }
-            available[word] = count - 1
-            return true
-        }
-        return Double(found.count) / Double(original.count)
+    static func unsaidWords(in text: String, comparedTo said: String) -> [String] {
+        let saidWords = words(in: said)
+        let joined = zip(saidWords, saidWords.dropFirst()).map { $0 + $1 }
+        let joinedByThree = zip(joined, saidWords.dropFirst(2)).map { $0 + $1 }
+        let available = Dictionary((saidWords + joined + joinedByThree).map { ($0, 1) }, uniquingKeysWith: +)
+        let counts = Dictionary(words(in: text).map { ($0, 1) }, uniquingKeysWith: +)
+        return counts.filter { $0.value > available[$0.key, default: 0] }.map(\.key).sorted()
     }
 
     private static func words(in text: String) -> [String] {
         text.lowercased()
+            .replacingOccurrences(of: "’", with: "'")
             .split(whereSeparator: { !$0.isLetter && !$0.isNumber && $0 != "'" })
             .map(String.init)
     }

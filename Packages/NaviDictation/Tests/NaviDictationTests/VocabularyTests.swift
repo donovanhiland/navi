@@ -109,6 +109,7 @@ struct VocabularyTests {
         #expect(vocabulary.terms.first?.text == "Navi")
         #expect(vocabulary.terms.first?.source == .added)
         #expect(vocabulary.forgotten.isEmpty)
+        #expect(vocabulary.learnedRules == 0)
     }
 
     @Test("saves and loads the same list")

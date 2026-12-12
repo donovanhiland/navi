@@ -28,8 +28,9 @@ public enum DictationPipeline {
         try await ParakeetModel.shared.prepare()
     }
 
-    public static func setVocabulary(_ words: [String]) async -> Int {
+    public static func setVocabulary(_ words: [String], learned: [String] = []) async -> Int {
         let terms = words.compactMap(Vocabulary.cleaned).map { BoostTerm(text: $0, soundsLike: []) }
+            + learned.compactMap(Vocabulary.cleaned).map { BoostTerm(text: $0, soundsLike: [], isLearned: true) }
         await ParakeetModel.shared.setVocabulary(terms)
         return await ParakeetModel.shared.boostedTermCount
     }

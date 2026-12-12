@@ -38,6 +38,8 @@ let speeches = (values("--speech").first ?? "apple,parakeet")
     .compactMap { DictationPipeline.Speech(rawValue: String($0)) }
 let save = flag("--save")
 let vocabulary = (values("--vocabulary").first ?? "").split(separator: ",").map(String.init)
+let learned = (values("--learned").first ?? "").split(separator: ",").map(String.init)
+let voices = (values("--voices").first ?? "").split(separator: ",", omittingEmptySubsequences: false).map(String.init)
 let showFailures = flag("--failures")
 let scoreFiles = values("--score")
 let engines = (values("--engines").first ?? "rules,apple")
@@ -56,32 +58,39 @@ var inputSets: [(name: String, inputs: [String: String])] = []
 if useAudio {
     let folder = FileManager.default.temporaryDirectory.appending(path: "dictation-bench-audio")
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-    for benchCase in cases {
-        let file = folder.appending(path: "\(benchCase.id).aiff")
-        guard !FileManager.default.fileExists(atPath: file.path) || benchCase.spoken != nil else { continue }
-        let say = Process()
-        say.executableURL = URL(filePath: "/usr/bin/say")
-        say.arguments = ["-o", file.path, benchCase.spoken ?? benchCase.input]
-        try say.run()
-        say.waitUntilExit()
+    func audioFile(_ benchCase: BenchCase, _ voice: String) -> URL {
+        folder.appending(path: voice.isEmpty ? "\(benchCase.id).aiff" : "\(benchCase.id) \(voice).aiff")
+    }
+    for voice in voices {
+        for benchCase in cases {
+            let file = audioFile(benchCase, voice)
+            guard !FileManager.default.fileExists(atPath: file.path) || benchCase.spoken != nil else { continue }
+            let say = Process()
+            say.executableURL = URL(filePath: "/usr/bin/say")
+            say.arguments = (voice.isEmpty ? [] : ["-v", voice]) + ["-o", file.path, benchCase.spoken ?? benchCase.input]
+            try say.run()
+            say.waitUntilExit()
+        }
     }
     for speech in speeches {
         if speech == .parakeet {
             print("Loading Parakeet (downloads about 0.5 GB the first time)…")
             try await DictationPipeline.prepareParakeet()
-            if !vocabulary.isEmpty {
+            if !vocabulary.isEmpty || !learned.isEmpty {
                 print("Loading the vocabulary (downloads about 100 MB the first time)…")
-                let count = await DictationPipeline.setVocabulary(vocabulary)
-                print("Vocabulary: \(count) of \(vocabulary.count) terms")
+                let count = await DictationPipeline.setVocabulary(vocabulary, learned: learned)
+                print("Vocabulary: \(count) of \(vocabulary.count + learned.count) terms")
             }
         }
-        print("Transcribing \(cases.count) cases with \(speech.rawValue)…")
+        for voice in voices {
+        let name = voice.isEmpty ? speech.rawValue : "\(speech.rawValue) \(voice)"
+        print("Transcribing \(cases.count) cases with \(name)…")
         var heardByCase: [String: String] = [:]
         var errorRates: [Double] = []
         var times: [Double] = []
         for benchCase in cases {
             let spoken = benchCase.spoken ?? benchCase.input
-            let file = folder.appending(path: "\(benchCase.id).aiff")
+            let file = audioFile(benchCase, voice)
             let start = ContinuousClock.now
             do {
                 let heard = try await DictationPipeline.transcribe(file: file, with: speech)
@@ -99,9 +108,10 @@ if useAudio {
         let sorted = times.sorted()
         print(String(
             format: "  %@: speech word error rate %.1f%% · speech time p50 %.0f ms, p95 %.0f ms",
-            speech.rawValue, average * 100, Summary.percentile(sorted, 0.5), Summary.percentile(sorted, 0.95)
+            name, average * 100, Summary.percentile(sorted, 0.5), Summary.percentile(sorted, 0.95)
         ))
-        inputSets.append((speech.rawValue, heardByCase))
+        inputSets.append((name, heardByCase))
+        }
     }
     print("")
 } else {

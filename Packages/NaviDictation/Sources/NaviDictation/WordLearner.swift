@@ -11,6 +11,8 @@ public enum WordLearner {
         }
     }
 
+    public static let rulesVersion = 1
+    static let maximumAcronymLength = 6
     static let minimumSightings = 2
     static let minimumLength = 4
     static let maximumLength = 24
@@ -20,8 +22,10 @@ public enum WordLearner {
     static let edgePunctuation = CharacterSet(charactersIn: ".,;:!?\"'()[]“”‘’«»…")
     static let sentenceEnders: Set<Character> = [".", "!", "?"]
 
-    public static func sightings(in texts: [String], isKnownWord: (String) -> Bool) -> [Sighting] {
-        unknown(repeatedWords(in: texts), isKnownWord: isKnownWord)
+    public static func sightings(
+        in texts: [String], isKnownWord: (String) -> Bool, looksLikeTypo: (String) -> Bool = { _ in false }
+    ) -> [Sighting] {
+        worthLearning(repeatedWords(in: texts), isKnownWord: isKnownWord, looksLikeTypo: looksLikeTypo)
     }
 
     static func repeatedWords(in texts: [String]) -> [Sighting] {
@@ -46,8 +50,33 @@ public enum WordLearner {
             .sorted { ($1.count, $0.text) < ($0.count, $1.text) }
     }
 
-    static func unknown(_ words: [Sighting], isKnownWord: (String) -> Bool) -> [Sighting] {
-        words.filter { !isKnownWord($0.text) }
+    static func worthLearning(
+        _ words: [Sighting], isKnownWord: (String) -> Bool, looksLikeTypo: (String) -> Bool
+    ) -> [Sighting] {
+        words.filter { isWorthLearning($0.text, isKnownWord: isKnownWord, looksLikeTypo: looksLikeTypo) }
+    }
+
+    static func isWorthLearning(_ word: String, isKnownWord: (String) -> Bool, looksLikeTypo: (String) -> Bool) -> Bool {
+        guard Self.word(in: word) == word, isCandidate(word, atSentenceStart: false), !isKnownWord(word) else { return false }
+        return hasSpecialSpelling(word) || !looksLikeTypo(word)
+    }
+
+    static func hasSpecialSpelling(_ word: String) -> Bool {
+        word.dropFirst().contains(where: \.isUppercase)
+    }
+
+    static func isOneEditAway(_ left: String, _ right: String) -> Bool {
+        let first = Array(left.lowercased().filter(\.isLetter))
+        let second = Array(right.lowercased().filter(\.isLetter))
+        guard !right.contains(where: { $0 == " " || $0 == "-" }) else { return false }
+        guard abs(first.count - second.count) <= 1 else { return false }
+        let start = zip(first, second).prefix { $0 == $1 }.count
+        let a = first.dropFirst(start)
+        let b = second.dropFirst(start)
+        if a.count == b.count, a.count >= 2, a.prefix(2).elementsEqual(b.prefix(2).reversed()), a.dropFirst(2) == b.dropFirst(2) {
+            return true
+        }
+        return a.dropFirst(a.count >= b.count ? 1 : 0).elementsEqual(b.dropFirst(b.count >= a.count ? 1 : 0))
     }
 
     static func looksLikeCode(_ text: String) -> Bool {
@@ -81,7 +110,7 @@ public enum WordLearner {
             word = String(word.dropLast(suffix.count))
         }
         guard (minimumLength ... maximumLength).contains(word.count) else { return nil }
-        guard word.first?.isLetter == true, word.allSatisfy({ $0.isLetter || $0.isNumber || $0 == "-" }) else {
+        guard word.first?.isLetter == true, word.allSatisfy({ $0.isLetter || $0 == "-" }) else {
             return nil
         }
         guard !word.hasSuffix("-"), !word.contains("--"), word.filter(\.isLetter).count >= 3 else { return nil }
@@ -92,7 +121,7 @@ public enum WordLearner {
         let letters = Array(word.filter(\.isLetter))
         guard let first = letters.first else { return false }
         let uppercase = letters.filter(\.isUppercase).count
-        if uppercase == letters.count { return letters.count >= minimumLength }
+        if uppercase == letters.count { return (minimumLength ... maximumAcronymLength).contains(letters.count) }
         let humps = zip(letters, letters.dropFirst()).filter { $0.isLowercase && $1.isUppercase }.count
         if first.isLowercase {
             guard humps == 1 else { return false }

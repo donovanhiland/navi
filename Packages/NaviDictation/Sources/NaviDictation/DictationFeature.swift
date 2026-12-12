@@ -129,7 +129,10 @@ public final class DictationFeature {
         isStarted = true
         SpeechEngines.warmUpParakeet()
         TextCleaner.prewarm()
-        vocabulary.applyToEngine()
+        Task { [vocabulary] in
+            await vocabulary.dropJunk()
+            vocabulary.applyToEngine()
+        }
         watchHistory()
         if isEnabled { attachMonitor() }
         updateMicrophone()

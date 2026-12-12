@@ -64,8 +64,41 @@ struct WordLearnerTests {
 
     @Test("the most used spelling wins")
     func spelling() {
-        let texts = ["use FluidAudio", "use FluidAudio again", "use FLUIDAUDIO"]
+        let texts = ["use FluidAudio", "use FluidAudio again", "use Fluidaudio"]
         let found = WordLearner.sightings(in: texts, isKnownWord: knows)
         #expect(found == [.init(text: "FluidAudio", count: 3)])
+    }
+
+    @Test("keys, license codes and shouted words are never candidates")
+    func secrets() {
+        let text = "use AKIAEXAMPLE0KEY1234 and ABC-M22Y-B9W4 and QK7L2ZXPTA with DATETIME in WEBSERVICES"
+        #expect(WordLearner.candidates(in: text) == [])
+    }
+
+    @Test("typos of real words are dropped, but product spellings stay")
+    func typos() {
+        let texts = ["the Desription of NucBox", "a Desription for NucBox"]
+        let found = WordLearner.sightings(in: texts, isKnownWord: knows, looksLikeTypo: { _ in true })
+        #expect(found == [.init(text: "NucBox", count: 2)])
+    }
+
+    @Test("one edit away means one letter added, dropped, changed or swapped")
+    func oneEdit() {
+        #expect(WordLearner.isOneEditAway("Desription", "Description"))
+        #expect(WordLearner.isOneEditAway("Maint", "Main"))
+        #expect(WordLearner.isOneEditAway("Weve", "We've"))
+        #expect(WordLearner.isOneEditAway("Freind", "Friend"))
+        #expect(WordLearner.isOneEditAway("Gowder", "Powder"))
+        #expect(!WordLearner.isOneEditAway("Gymdesk", "Gym desk"))
+        #expect(!WordLearner.isOneEditAway("Supabase", "Superbness"))
+    }
+
+    @MainActor
+    @Test("the system dictionary knows names by their capital letter")
+    func systemDictionary() {
+        for word in ["Miami", "Verizon", "Wednesday", "MIAMI", "daytime"] { #expect(SystemDictionary.knows(word)) }
+        for word in ["Gymdesk", "Supabase", "Desription"] { #expect(!SystemDictionary.knows(word)) }
+        #expect(SystemDictionary.looksLikeTypo("Desription"))
+        #expect(!SystemDictionary.looksLikeTypo("Supabase"))
     }
 }

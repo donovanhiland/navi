@@ -42,6 +42,12 @@ targets:
         group: Dictation
       - path: ../Packages/NaviDictation/Sources/NaviDictation/WordLearner.swift
         group: Dictation
+      - path: ../Packages/NaviDictation/Sources/NaviDictation/SystemDictionary.swift
+        group: Dictation
+      - path: ../Packages/NaviDictation/Sources/NaviDictation/VocabularyJudge.swift
+        group: Dictation
+      - path: ../Packages/NaviDictation/Sources/NaviDictation/VocabularyBooster.swift
+        group: Dictation
       - path: ../Packages/NaviDictation/Sources/NaviDictation/SeamRepair.swift
         group: Dictation
       - path: ../Packages/NaviDictation/Sources/NaviDictation/LiveText.swift

@@ -1,4 +1,3 @@
-import AppKit
 import Foundation
 import NaviCore
 import Observation
@@ -47,14 +46,30 @@ public final class VocabularyStore {
     }
 
     public func learn(from texts: [String]) async {
-        await learn(from: texts) { SystemDictionary.knows($0) }
+        await learn(from: texts, isKnownWord: SystemDictionary.knows, looksLikeTypo: SystemDictionary.looksLikeTypo)
     }
 
-    func learn(from texts: [String], isKnownWord: (String) -> Bool) async {
+    public func dropJunk() async {
+        guard vocabulary.learnedRules < WordLearner.rulesVersion else { return }
+        var junk: Set<String> = []
+        for term in vocabulary.learned {
+            let isGood = WordLearner.isWorthLearning(
+                term.text, isKnownWord: SystemDictionary.knows, looksLikeTypo: SystemDictionary.looksLikeTypo
+            )
+            if !isGood { junk.insert(term.key) }
+            await Task.yield()
+        }
+        update(vocabulary.droppingLearned(junk, rules: WordLearner.rulesVersion))
+        logger.info("Dropped \(junk.count) learned words that no longer pass")
+    }
+
+    func learn(
+        from texts: [String], isKnownWord: (String) -> Bool, looksLikeTypo: (String) -> Bool = { _ in false }
+    ) async {
         let reading = Task.detached(priority: .utility) { WordLearner.repeatedWords(in: texts) }
         let words = await withTaskCancellationHandler { await reading.value } onCancel: { reading.cancel() }
         guard !Task.isCancelled else { return }
-        let sightings = WordLearner.unknown(words, isKnownWord: isKnownWord)
+        let sightings = WordLearner.worthLearning(words, isKnownWord: isKnownWord, looksLikeTypo: looksLikeTypo)
         guard !sightings.isEmpty else { return }
         update(vocabulary.learning(sightings))
     }
@@ -96,14 +111,5 @@ public final class VocabularyStore {
             try? FileManager.default.copyItem(at: url, to: backup)
             return .empty
         }
-    }
-}
-
-@MainActor
-public enum SystemDictionary {
-    public static func knows(_ word: String) -> Bool {
-        let checker = NSSpellChecker.shared
-        let range = checker.checkSpelling(of: word.lowercased(), startingAt: 0, language: "en", wrap: false, inSpellDocumentWithTag: 0, wordCount: nil)
-        return range.location == NSNotFound
     }
 }

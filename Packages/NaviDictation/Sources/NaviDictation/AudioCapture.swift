@@ -59,6 +59,8 @@ final class Microphone: @unchecked Sendable {
     private struct State: @unchecked Sendable {
         var running = false
         var unit: AudioUnit?
+        var device: AudioObjectID?
+        var keepsHeadphoneSound = true
         var format: AVAudioFormat?
         var router = CaptureRouter<AVAudioPCMBuffer, Sink>(preRollCapacity: 0)
         var level: Float = 0
@@ -72,34 +74,49 @@ final class Microphone: @unchecked Sendable {
     private let state = OSAllocatedUnfairLock(initialState: State())
     private static let logger = Logger(subsystem: "com.donovanhiland.navi", category: "Microphone")
     private let listenerQueue = DispatchQueue(label: "com.donovanhiland.navi.microphone")
-    private var defaultInputListener: AudioObjectPropertyListenerBlock?
+    private var defaultDeviceListener: AudioObjectPropertyListenerBlock?
     private let lostHandler = OSAllocatedUnfairLock<(@Sendable ([UUID]) -> Void)?>(initialState: nil)
 
-    private static let defaultInputAddress = AudioObjectPropertyAddress(
-        mSelector: kAudioHardwarePropertyDefaultInputDevice,
-        mScope: kAudioObjectPropertyScopeGlobal,
-        mElement: kAudioObjectPropertyElementMain
-    )
+    private static let defaultDeviceAddresses = [
+        kAudioHardwarePropertyDefaultInputDevice, kAudioHardwarePropertyDefaultOutputDevice,
+    ].map {
+        AudioObjectPropertyAddress(
+            mSelector: $0, mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain
+        )
+    }
 
     init() {
         let listener: AudioObjectPropertyListenerBlock = { [weak self] _, _ in
-            self?.restartAfterInputChange()
+            self?.restartIfInputChanged()
         }
-        defaultInputListener = listener
-        var address = Self.defaultInputAddress
-        AudioObjectAddPropertyListenerBlock(AudioObjectID(kAudioObjectSystemObject), &address, listenerQueue, listener)
+        defaultDeviceListener = listener
+        for var address in Self.defaultDeviceAddresses {
+            AudioObjectAddPropertyListenerBlock(AudioObjectID(kAudioObjectSystemObject), &address, listenerQueue, listener)
+        }
+    }
+
+    var keepsHeadphoneSound: Bool {
+        get { state.withLock { $0.keepsHeadphoneSound } }
+        set {
+            state.withLock { $0.keepsHeadphoneSound = newValue }
+            checkInput()
+        }
+    }
+
+    func checkInput() {
+        listenerQueue.async { [weak self] in self?.restartIfInputChanged() }
     }
 
     func onCaptureLost(_ handler: @escaping @Sendable ([UUID]) -> Void) {
         lostHandler.withLock { $0 = handler }
     }
 
-    private func restartAfterInputChange() {
+    private func restartIfInputChanged() {
         setup.lock()
         defer { setup.unlock() }
         let (wasRunning, wasPrepared, capturing) = state.withLockUnchecked { ($0.running, $0.unit != nil, $0.router.ids) }
-        guard wasPrepared else { return }
-        Self.logger.info("Default input changed; setting up the microphone again")
+        guard wasPrepared, needsOtherDevice else { return }
+        Self.logger.info("The input changed; setting up the microphone again")
         close(keepingCapture: true)
         do {
             if wasRunning { try open() } else { try prepare() }
@@ -114,11 +131,12 @@ final class Microphone: @unchecked Sendable {
     }
 
     deinit {
-        if let defaultInputListener {
-            var address = Self.defaultInputAddress
-            AudioObjectRemovePropertyListenerBlock(
-                AudioObjectID(kAudioObjectSystemObject), &address, listenerQueue, defaultInputListener
-            )
+        if let defaultDeviceListener {
+            for var address in Self.defaultDeviceAddresses {
+                AudioObjectRemovePropertyListenerBlock(
+                    AudioObjectID(kAudioObjectSystemObject), &address, listenerQueue, defaultDeviceListener
+                )
+            }
         }
         close()
     }
@@ -129,13 +147,24 @@ final class Microphone: @unchecked Sendable {
 
     var bands: [Float] { state.withLockUnchecked { $0.bands } }
 
+    private var needsOtherDevice: Bool {
+        let (device, keepsHeadphoneSound) = state.withLockUnchecked { ($0.device, $0.keepsHeadphoneSound) }
+        return InputDevice.current(keepsHeadphoneSound: keepsHeadphoneSound)?.id != device
+    }
+
     func prepare() throws {
         setup.lock()
         defer { setup.unlock() }
         guard state.withLockUnchecked({ $0.unit == nil }) else { return }
-        let (unit, format) = try Self.makeInputUnit(context: Unmanaged.passUnretained(self).toOpaque())
+        guard let device = InputDevice.current(keepsHeadphoneSound: keepsHeadphoneSound) else {
+            throw DictationError.noMicrophone
+        }
+        let (unit, format) = try Self.makeInputUnit(
+            device: device.id, context: Unmanaged.passUnretained(self).toOpaque()
+        )
         state.withLockUnchecked {
             $0.unit = unit
+            $0.device = device.id
             $0.format = format
             $0.router.preRoll = PreRollBuffer(capacity: Int(format.sampleRate * Self.preRoll))
         }
@@ -145,6 +174,7 @@ final class Microphone: @unchecked Sendable {
         setup.lock()
         defer { setup.unlock() }
         guard !isRunning else { return }
+        if needsOtherDevice { close(keepingCapture: true) }
         try prepare()
         guard let unit = state.withLockUnchecked({ state -> AudioUnit? in
             _ = state.router.preRoll.drain()
@@ -184,6 +214,7 @@ final class Microphone: @unchecked Sendable {
         let unit = state.withLockUnchecked { state -> AudioUnit? in
             defer {
                 state.unit = nil
+                state.device = nil
                 state.format = nil
             }
             return state.unit
@@ -224,7 +255,9 @@ final class Microphone: @unchecked Sendable {
         sink?.finish()
     }
 
-    private static func makeInputUnit(context: UnsafeMutableRawPointer) throws -> (AudioUnit, AVAudioFormat) {
+    private static func makeInputUnit(
+        device: AudioObjectID, context: UnsafeMutableRawPointer
+    ) throws -> (AudioUnit, AVAudioFormat) {
         var description = AudioComponentDescription(
             componentType: kAudioUnitType_Output, componentSubType: kAudioUnitSubType_HALOutput,
             componentManufacturer: kAudioUnitManufacturer_Apple, componentFlags: 0, componentFlagsMask: 0
@@ -240,7 +273,7 @@ final class Microphone: @unchecked Sendable {
             try check(AudioUnitSetProperty(unit, kAudioOutputUnitProperty_EnableIO, kAudioUnitScope_Input, 1, &on, flagSize), "turn input on")
             try check(AudioUnitSetProperty(unit, kAudioOutputUnitProperty_EnableIO, kAudioUnitScope_Output, 0, &off, flagSize), "turn output off")
 
-            var device = try defaultInputDevice()
+            var device = device
             try check(AudioUnitSetProperty(
                 unit, kAudioOutputUnitProperty_CurrentDevice, kAudioUnitScope_Global, 0, &device,
                 UInt32(MemoryLayout<AudioObjectID>.size)
@@ -266,17 +299,6 @@ final class Microphone: @unchecked Sendable {
             AudioComponentInstanceDispose(unit)
             throw error
         }
-    }
-
-    private static func defaultInputDevice() throws -> AudioObjectID {
-        var device = AudioObjectID(kAudioObjectUnknown)
-        var size = UInt32(MemoryLayout<AudioObjectID>.size)
-        var address = defaultInputAddress
-        try check(AudioObjectGetPropertyData(
-            AudioObjectID(kAudioObjectSystemObject), &address, 0, nil, &size, &device
-        ), "find the default input")
-        guard device != kAudioObjectUnknown else { throw DictationError.noMicrophone }
-        return device
     }
 
     private static func check(_ status: OSStatus, _ step: String) throws {

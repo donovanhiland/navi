@@ -125,6 +125,11 @@ Desktop Icons). Not checked yet: the `⌥⇧⌘N` menu and a second display.
   dot). The mic is an input-only AUHAL unit on the default input, like Hex
   (cpal). Not `AVAudioEngine`: it joins the mic and the speakers in a hidden
   aggregate device, which changes music and cuts it out when it stops.
+  Bluetooth headphones drop to call quality while their own mic is on, so when
+  the default input and output are both Bluetooth, dictation listens with the
+  Mac's built-in mic (`InputDevice.pick`; "Keep Headphone Sound Clear" in
+  Settings, on by default). With the lid closed, or no built-in mic, it uses
+  the headphones' mic. Any other input the user picked is used as is.
   After the release, recording runs on until
   200 ms of quiet (at least 40 ms, at most 600 ms), so the last word is kept and
   a user who already stopped talking waits only 40 ms. When there was sound in

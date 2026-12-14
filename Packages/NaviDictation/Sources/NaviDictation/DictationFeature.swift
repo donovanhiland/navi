@@ -7,6 +7,7 @@ import os
 public final class DictationFeature {
     private static let enabledKey = "dictation.enabled"
     private static let keepReadyKey = "dictation.keepMicrophoneReady"
+    private static let headphoneSoundKey = "dictation.keepHeadphoneSound"
     private static let tapTogglesKey = "dictation.tapToToggle"
     private static let liveTextKey = "dictation.liveText"
     private static let pillGlowKey = "dictation.pillGlow"
@@ -27,6 +28,7 @@ public final class DictationFeature {
     private var isStarted = false
     private var levelTimer: Timer?
     private var learnTask: Task<Void, Never>?
+    private var screenObserver: (any NSObjectProtocol)?
 
     public let vocabulary = VocabularyStore()
 
@@ -46,6 +48,14 @@ public final class DictationFeature {
         set {
             UserDefaults.standard.set(newValue, forKey: Self.keepReadyKey)
             updateMicrophone()
+        }
+    }
+
+    public var keepsHeadphoneSound: Bool {
+        get { UserDefaults.standard.object(forKey: Self.headphoneSoundKey) as? Bool ?? true }
+        set {
+            UserDefaults.standard.set(newValue, forKey: Self.headphoneSoundKey)
+            microphone.keepsHeadphoneSound = newValue
         }
     }
 
@@ -103,9 +113,18 @@ public final class DictationFeature {
 
     public init(inbox: Inbox) {
         self.inbox = inbox
+        microphone.keepsHeadphoneSound = keepsHeadphoneSound
         microphone.onCaptureLost { [weak self] ids in
             Task { @MainActor in self?.captureLost(ids) }
         }
+    }
+
+    private func watchLid() {
+        guard screenObserver == nil else { return }
+        let microphone = microphone
+        screenObserver = NotificationCenter.default.addObserver(
+            forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: nil
+        ) { _ in microphone.checkInput() }
     }
 
     private func captureLost(_ ids: [UUID]) {
@@ -127,6 +146,7 @@ public final class DictationFeature {
 
     public func start() {
         isStarted = true
+        watchLid()
         SpeechEngines.warmUpParakeet()
         TextCleaner.prewarm()
         Task { [vocabulary] in
@@ -161,6 +181,8 @@ public final class DictationFeature {
 
     public func stop() {
         isStarted = false
+        screenObserver.map(NotificationCenter.default.removeObserver)
+        screenObserver = nil
         learnTask?.cancel()
         learnTask = nil
         detachMonitor()

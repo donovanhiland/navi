@@ -268,6 +268,7 @@ final class RecordBarController {
         overlayPanel.overlayView.cancelDrag()
         barPanel.orderOut(nil)
         overlayPanel.orderOut(nil)
+        overlayPanel.overlayView.stopMotion()
         NSCursor.arrow.set()
         BackgroundCursor.setEnabled(false)
     }

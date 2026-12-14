@@ -10,14 +10,23 @@ struct VocabularyStoreTests {
     let noEngine: VocabularyStore.Apply = { _ in }
 
     @Test("words survive a restart")
-    func persists() {
+    func persists() async {
         let store = VocabularyStore(url: url, apply: noEngine)
         store.add("Navi", soundsLike: ["navy"])
-        store.learn(from: ["ask Donovan now", "and Donovan again"], isKnownWord: { _ in false })
+        await store.learn(from: ["ask Donovan now", "and Donovan again"], isKnownWord: { _ in false })
         let reopened = VocabularyStore(url: url, apply: noEngine)
         #expect(reopened.vocabulary == store.vocabulary)
         #expect(reopened.added.map(\.text) == ["Navi"])
         #expect(reopened.learned.map(\.text) == ["Donovan"])
+    }
+
+    @Test("learning that is cancelled leaves the list alone")
+    func cancelledLearning() async {
+        let store = VocabularyStore(url: url, apply: noEngine)
+        let learning = Task { await store.learn(from: ["ask Donovan now", "and Donovan again"], isKnownWord: { _ in false }) }
+        learning.cancel()
+        await learning.value
+        #expect(store.learned.isEmpty)
     }
 
     @Test("an unreadable file is kept aside and the list starts empty")
@@ -34,6 +43,29 @@ struct VocabularyStoreTests {
         let store = VocabularyStore(url: url, apply: noEngine)
         #expect(store.add("Navi"))
         #expect(!store.add("Navi"))
+    }
+
+    @Test("a list from an older version loses its junk once, and keeps added words")
+    func dropsJunk() async throws {
+        let json = """
+        {"terms":[
+          {"text":"Miami","source":"added"},
+          {"text":"Miami Beach","source":"added"},
+          {"text":"Verizon","source":"learned","sightings":2},
+          {"text":"AKIAEXAMPLE0KEY1234","source":"learned","sightings":2},
+          {"text":"Desription","source":"learned","sightings":3},
+          {"text":"Gymdesk","source":"learned","sightings":2}
+        ]}
+        """
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try Data(json.utf8).write(to: url)
+        let store = VocabularyStore(url: url, apply: noEngine)
+        await store.dropJunk()
+        #expect(store.added.map(\.text) == ["Miami", "Miami Beach"])
+        #expect(store.learned.map(\.text) == ["Gymdesk"])
+        let reopened = VocabularyStore(url: url, apply: noEngine)
+        #expect(reopened.vocabulary == store.vocabulary)
+        #expect(reopened.vocabulary.learnedRules == WordLearner.rulesVersion)
     }
 }
 

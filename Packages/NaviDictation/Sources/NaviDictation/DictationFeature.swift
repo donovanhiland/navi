@@ -95,7 +95,7 @@ public final class DictationFeature {
         get { UserDefaults.standard.object(forKey: Self.learnWordsKey) as? Bool ?? true }
         set {
             UserDefaults.standard.set(newValue, forKey: Self.learnWordsKey)
-            if newValue { learnSoon() }
+            if newValue { learnSoon() } else { learnTask?.cancel() }
         }
     }
 
@@ -129,7 +129,10 @@ public final class DictationFeature {
         isStarted = true
         SpeechEngines.warmUpParakeet()
         TextCleaner.prewarm()
-        vocabulary.applyToEngine()
+        Task { [vocabulary] in
+            await vocabulary.dropJunk()
+            vocabulary.applyToEngine()
+        }
         watchHistory()
         if isEnabled { attachMonitor() }
         updateMicrophone()
@@ -152,7 +155,7 @@ public final class DictationFeature {
             try? await Task.sleep(for: Self.learnDelay)
             guard !Task.isCancelled, let self, self.learnsWords else { return }
             let texts = self.inbox.items.filter { $0.kind == .text }.compactMap(\.text)
-            self.vocabulary.learn(from: texts)
+            await self.vocabulary.learn(from: texts)
         }
     }
 

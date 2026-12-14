@@ -91,4 +91,16 @@ struct TextCleanupTests {
         #expect(TextCleaner.isPlausible("We should ship the new build on Monday because QA needs two more days.", comparedTo: basic))
         #expect(!TextCleaner.isPlausible("I believe we ought to release the latest version on Monday since testers want extra days.", comparedTo: basic))
     }
+
+    @Test("one new word in a long sentence is enough to reject the model's answer")
+    func oneNewWord() {
+        let basic = "Check this on the live version of the app and tell me if it works or not today."
+        #expect(!TextCleaner.isPlausible("Check this on the live Verizon of the app and tell me if it works or not today.", comparedTo: basic))
+        #expect(!TextCleaner.isPlausible("Check this on the live version of the app app and tell me if it works or not today.", comparedTo: basic))
+    }
+
+    @Test("joining words that were said is not a new word")
+    func joinedWords() {
+        #expect(TextCleaner.unsaidWords(in: "Rename the username in app.swift, it’s fine", comparedTo: "rename the user name in app dot swift it's fine") == [])
+    }
 }

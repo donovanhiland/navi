@@ -37,6 +37,28 @@ NAVI_BENCH=1 swift test -c release -Xswiftc -enable-testing --filter UIPathBench
 
 `PNGEncoder` (NaviCore) writes PNGs in parallel: the image is split into row bands, each band is filtered and deflated (zlib level 3) on its own core, and the bands are joined with sync flushes into one zlib stream. It keeps the color profile, the DPI, and the exact pixels, and drops the alpha channel when every pixel is opaque. Images with more than 8 bits per channel use ImageIO.
 
+### Idle cost
+
+Goal: Navi uses no measurable CPU while nothing is on screen. Two things broke it, and both lasted until quit:
+
+- A capture that ended while the window ring was still gliding left its 120 Hz timer running. Each such capture added one.
+- The dictation pill's glow kept drawing at the display's frame rate after the pill faded out, from the first dictation on.
+
+Rule: an animation stops with its window. A repeating `Timer` invalidates itself when its owner is gone, a `CADisplayLink` is invalidated when its window closes (it holds on to its view, and it stops firing once the window is hidden, so it cannot end itself), and a hidden panel with a `TimelineView` gives up its content view.
+
+Same steps on the same Mac (10 captures cancelled mid-glide, then one dictation), then `top`:
+
+| | Before | After |
+|---|---:|---:|
+| CPU after the captures | 3.0% | 0.0% |
+| CPU after the dictation | 24.8% | 0.0% |
+
+A copy that had run for five days had used 25 hours of CPU time. To check a running copy: `top -l 3 -s 3 -pid $(pgrep -x Navi) -stats cpu,idlew`, and `sample Navi 3` to see what is running.
+
+### Learning words
+
+`WordLearner.repeatedWords` reads the history off the main thread; only the dictionary lookups stay on it. Reading took 12 ms of the main thread for 114 short texts, and 3.7 s for 200 texts of 20,000 characters, 5 s after every change to the history.
+
 ### Screenshot flow
 
 The app logs each step under category `Timing`:

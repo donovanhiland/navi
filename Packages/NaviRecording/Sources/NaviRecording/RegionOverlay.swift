@@ -204,6 +204,11 @@ final class RegionOverlayView: NSView {
         revealLink = link
     }
 
+    func stopMotion() {
+        revealLink?.invalidate()
+        revealLink = nil
+    }
+
     @objc private func revealStep() {
         needsDisplay = true
         guard !reveal.isMoving(at: CACurrentMediaTime()) else { return }

@@ -236,8 +236,8 @@ final class RecordBarController {
         panel.isOpaque = false
         panel.backgroundColor = .clear
         panel.hasShadow = hasShadow
-        panel.level = level
         panel.isFloatingPanel = true
+        panel.level = level
         panel.hidesOnDeactivate = false
         panel.isReleasedWhenClosed = false
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle]
@@ -251,6 +251,7 @@ final class RecordBarController {
         BackgroundCursor.setEnabled(true)
         layout()
         overlayPanel.orderFrontRegardless()
+        barPanel.orderFrontRegardless()
         barPanel.makeKeyAndOrderFront(nil)
         escapeMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak model] event in
             if event.keyCode == 53 {

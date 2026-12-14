@@ -8,11 +8,11 @@ public enum DictationPipeline {
         case apple
     }
 
-    public static func clean(_ raw: String, with cleanup: Cleanup) async -> String {
+    public static func clean(_ raw: String, with cleanup: Cleanup, formatting: DictationFormatting = .all) async -> String {
         switch cleanup {
         case .none: raw
-        case .rules: TextCleanup.clean(raw)
-        case .apple: await TextCleaner().clean(raw)
+        case .rules: DictationFormatter.format(TextCleanup.clean(raw), with: formatting)
+        case .apple: await TextCleaner(formatting: formatting).clean(raw)
         }
     }
 

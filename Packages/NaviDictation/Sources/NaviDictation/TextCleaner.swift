@@ -4,6 +4,7 @@ import os
 
 struct TextCleaner: Sendable {
     var modelTimeout: Duration = .seconds(2)
+    var formatting: DictationFormatting = .all
 
     private static let logger = Logger(subsystem: "com.donovanhiland.navi", category: "TextCleaner")
 
@@ -17,12 +18,12 @@ struct TextCleaner: Sendable {
             for await (index, text) in group { results[index] = text }
             return results
         }
-        return Sentences.join(cleaned)
+        return DictationFormatter.format(Sentences.join(cleaned), with: formatting)
     }
 
     func cleanSentence(_ raw: String) async -> String {
         let basic = TextCleanup.clean(raw)
-        guard !basic.isEmpty, Self.needsModel(basic) else { return basic }
+        guard !basic.isEmpty, Self.needsModel(basic, formatting: formatting) else { return basic }
         guard #available(macOS 26.0, *), Self.modelIsReady else { return basic }
 
         let timeout = modelTimeout
@@ -43,17 +44,27 @@ struct TextCleaner: Sendable {
 
     private static let needsModelPatterns: [String] = [
         #"\b(?:actually|no wait|wait no|i mean|scratch that|sorry|or rather|make that|no,? (?:make it|it's|its))\b"#,
-        #"\b(?:number (?:one|two|three|four|five|\d)|firstly|secondly|thirdly|bullet(?: point)?|new line|next line|new paragraph|to do|todo)\b"#,
-        #"\b(?:first|second|third)(?:,|\s+(?:we|i|you|let's|call|send|check|make|get|go|do|buy|add|fix))"#,
-        #"\b(?:comma|period|full stop|question mark|exclamation (?:point|mark)|colon|semicolon|open quote|close quote|dash)\b"#,
         #"\b(?:like|you know|basically|kind of|sort of|i guess|literally|so yeah|right so|okay so|so um)\b"#,
         #"\b(\w+(?:\s+\w+){0,2})\s+\1\b"#,
-        #"\b(?:dot (?:com|swift|js|ts|json|md|py|io|app|dev|org|net)|camel case|snake case|kebab case|all caps)\b"#,
+        #"\b(?:camel case|snake case|kebab case|all caps)\b"#,
     ]
 
-    static func needsModel(_ sentence: String) -> Bool {
+    private static let listPatterns: [String] = [
+        #"\b(?:number (?:one|two|three|four|five|\d)|firstly|secondly|thirdly|bullet(?: point)?|new line|next line|new paragraph|to do|todo)\b"#,
+        #"\b(?:first|second|third)(?:,|\s+(?:we|i|you|let's|call|send|check|make|get|go|do|buy|add|fix))"#,
+    ]
+
+    private static let punctuationPatterns: [String] = [
+        #"\b(?:comma|period|full stop|question mark|exclamation (?:point|mark)|colon|semicolon|open quote|close quote|dash)\b"#,
+        #"\bdot (?:com|swift|js|ts|json|md|py|io|app|dev|org|net)\b"#,
+    ]
+
+    static func needsModel(_ sentence: String, formatting: DictationFormatting = .off) -> Bool {
+        let patterns = needsModelPatterns
+            + (formatting.lists ? [] : listPatterns)
+            + (formatting.punctuation ? [] : punctuationPatterns)
         let lowered = sentence.lowercased()
-        for pattern in needsModelPatterns
+        for pattern in patterns
         where lowered.range(of: pattern, options: [.regularExpression, .caseInsensitive]) != nil {
             return true
         }

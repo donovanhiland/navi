@@ -20,10 +20,11 @@ final class LiveDictation: Sendable {
     }
 
     private let state = OSAllocatedUnfairLock(initialState: State())
-    private let cleaner = SentenceCleaner()
+    private let cleaner: SentenceCleaner
     private let onPartial: PartialHandler?
 
-    init(onPartial: PartialHandler? = nil) {
+    init(onPartial: PartialHandler? = nil, formatting: DictationFormatting = .all) {
+        cleaner = SentenceCleaner(cleaner: TextCleaner(formatting: formatting))
         self.onPartial = onPartial
     }
 
@@ -162,6 +163,6 @@ actor SentenceCleaner {
             guard let task = results[sentence] else { continue }
             cleaned.append(await task.value)
         }
-        return Sentences.join(cleaned)
+        return DictationFormatter.format(Sentences.join(cleaned), with: cleaner.formatting)
     }
 }

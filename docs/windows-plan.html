@@ -659,7 +659,7 @@ screen.addEventListener('mousemove', e => { mouse = pt(e); });
 /* ---------------- settings state ---------------- */
 let S = Object.freeze({
   copyToClipboard: true, editAfterCapture: false, hideIcons: false, borrowKeys: true, style: 'windows',
-  talk: true, talkKey: 'AltRight', tapToggle: false, liveWords: true, keepMic: false, betterCleanup: false,
+  talk: true, talkKey: 'AltRight', tapToggle: false, liveWords: true, keepMic: false, headphoneSound: true, betterCleanup: false,
   startWithWindows: true,
 });
 const setS = patch => { S = Object.freeze({ ...S, ...patch }); renderMenu(); renderSettings(); $('#holdBtn').textContent = `Hold to talk (${talkKeyName()})`; };
@@ -706,7 +706,7 @@ function renderSettings() {
     seg('style', 'Shortcut Style', [['windows', 'Windows'], ['mac', 'Mac-style']]),
     '<hr><div class="sect">Talk to Type</div>',
     tog('talk', 'Talk to Type'), seg('talkKey', 'Talk Key', [['AltRight', 'Right Alt'], ['ControlRight', 'Right Ctrl']]),
-    tog('tapToggle', 'Tap Key to Start and Stop'), tog('liveWords', 'Show Words While Talking'), tog('keepMic', 'Keep Microphone Ready'),
+    tog('tapToggle', 'Tap Key to Start and Stop'), tog('liveWords', 'Show Words While Talking'), tog('keepMic', 'Keep Microphone Ready'), tog('headphoneSound', 'Keep Headphone Sound Clear'),
     tog('betterCleanup', 'Better Cleanup (1 GB download)'),
     '<hr><div class="sect">History</div>',
     `<div class="item" data-act="changeHist"><span>History Shortcut</span><span class="k">${key('hist')} <span class="pbtn">Change…</span></span></div>`,
@@ -1501,6 +1501,7 @@ const MAP = [
   ['Cleanup pass', 'Foundation Models, or rules', 'Rules by default; optional local model download, see D5', 'gap'],
   ['Vocabulary, and words learned from the clipboard', 'FluidAudio CTC rescoring proposes, VocabularyJudge decides: a learned word never replaces real words; WordLearner skips dictionary words, names, typos, and anything with digits', 'Same VocabularyJudge and WordLearner rules in Navi.Dictation.Logic with the same tests; Windows spell checker (ISpellChecker) as the dictionary', 'same'],
   ['Mic off between dictations, or Keep Microphone Ready', 'AVAudioEngine, 450 ms pre-roll', 'WASAPI shared mode, same pre-roll; Windows shows its mic icon like the macOS dot', 'same'],
+  ['Keep Headphone Sound Clear (on by default)', 'InputDevice.pick: with Bluetooth headphones as input and output, the built-in mic listens, so music does not drop to call quality', 'Same rule and tests on the WASAPI default endpoints (hands-free mode drops the sound the same way); the headphones\' mic when the lid is closed or there is no built-in mic', 'same'],
   ['ReleaseTail, Esc cancels, paste and restore clipboard', 'ReleaseTail.swift', 'Same logic and tests, <code>SendInput</code> paste', 'same'],
   ['Borrow the fn key setting', 'AppleFnUsageType', 'Nothing to borrow', 'simple'],
   ['Dictation benchmark', 'swift run dictation-bench', '<code>dotnet run --project Bench</code> on the same cases', 'same'],

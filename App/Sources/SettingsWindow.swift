@@ -223,6 +223,12 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
                 isShown: isOn
             ),
             .init(
+                id: "keepsHeadphoneSound", title: "Keep Headphone Sound Clear",
+                detail: "Uses the Mac's mic with Bluetooth headphones",
+                get: { dictation.keepsHeadphoneSound }, set: { dictation.keepsHeadphoneSound = $0 },
+                isShown: isOn
+            ),
+            .init(
                 id: "learnsWords", title: "Learn Words from Clipboard",
                 detail: "Names and terms you copy help Parakeet hear them",
                 get: { dictation.learnsWords }, set: { dictation.learnsWords = $0 }, isShown: isOn

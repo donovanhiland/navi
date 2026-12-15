@@ -51,6 +51,9 @@ final class NaviMenu: NSObject, NSMenuDelegate {
         }
         menu.addItem(.separator())
         menu.addItem(item("Settings…", key: ",", .command) { [app] in app.showSettings() })
+        let usage = item("Usage…", key: ",", [.command, .option]) { [app] in app.showSettings(page: .usage) }
+        usage.isAlternate = true
+        menu.addItem(usage)
         menu.addItem(item("Quit Navi", key: "q", .command) { NSApp.terminate(nil) })
     }
 

@@ -239,8 +239,20 @@ video editor.
 - **Stack:** Swift 6, SwiftUI, and AppKit. Not Electron. Not Tauri.
 - **Rust:** not for v1. Later it may be a small library for one engine part,
   such as speech or GIF encoding (gifski).
-- **No cloud.** Everything stays local. Where CleanShot has a Cloud button,
+- **No cloud**, with one exception: usage sharing (`docs/telemetry.md`). Captures,
+  clips, and dictated text always stay local. Where CleanShot has a Cloud button,
   Navi shows "Show in Finder."
+- **Usage sharing** (`docs/telemetry.md`, the protocol for both apps). `NaviCore`'s
+  `Telemetry` counts events per local day in `telemetry.json` beside `history.json`:
+  `launch`, and one event per `CaptureKind` added to the history (`Inbox.onAdd`; a
+  copy that bumps an old item counts too). It sends the last 7 days 10 s after launch,
+  then hourly while there are new counts, to the Cloudflare Worker in `telemetry/`
+  (`Telemetry.endpoint`); the server keeps the larger count per day, so a resend is
+  safe. The first launch asks (`UsagePrompt`: Share or Don't Share, optional name);
+  Settings, About has "Share Usage" and the name. Turning it off deletes the install
+  on the server. Everyone can see everyone's usage: ⌥ in the Navi menu turns
+  Settings… into Usage…, or right-click the Settings sidebar. The page reads
+  `GET /v1/usage` (no install IDs in it).
 - **Two kinds of UI:**
   - *Quick pickers* for fast actions, such as the Maccy-style clipboard menu at
     the mouse. Fast in, fast out.
@@ -532,6 +544,7 @@ Xnapper's backgrounds, and macshot's auto-redact.
 | `iOS/project.yml` | XcodeGen spec for the iPhone app (`NaviPhone`) and the keyboard (`NaviKeyboard`) |
 | `docs/performance.md` | Speed goal and numbers for every area; capture, recording, and history benchmarks |
 | `Packages/NaviClipboard/Bench` | Saved `history-bench` results |
+| `telemetry/` | Usage sharing server: Cloudflare Worker and D1 schema (`docs/telemetry.md`) |
 
 `Inbox` keeps items in `~/Library/Application Support/Navi/` (`history.json`
 plus `files/`). Items sort by pinned, then by `lastUsedAt`. The newest 200
@@ -567,6 +580,8 @@ swift scripts/comments.swift [--fix]  # fails on any comment in Swift code; --fi
 scripts/tests/run.sh    # release script tests (plan, notes HTML, Sparkle signature checker, PR title)
 scripts/pr-title-check.sh "fix(capture): …"  # checks a PR title the way CI does
 MODE=dry-run VERSION=9.9.9 BUILD=1 NOTES=x SKIP_TESTS=1 scripts/ci-release.sh  # release without Apple keys; nothing published
+cd telemetry && npm test                # usage server tests (Node 24, node:sqlite stands in for D1)
+cd telemetry && npx wrangler deploy     # deploy the usage server (Cloudflare login needed)
 cd windows && dotnet test Navi.slnx     # Windows build: Core tests, run on this Mac (.NET 10 SDK in ~/.dotnet)
 cd windows && dotnet build App/App.csproj  # builds the WPF app on the Mac; it runs only on Windows
 windows/scripts/dev.ps1 [fresh|stop]    # on Windows: build and run Navi Dev
@@ -779,6 +794,17 @@ Settings. The app targets `net10.0-windows10.0.22621.0` for the WinRT OCR API.
 - **Menu:** the tray icon opens the Navi menu, in the Mac order (`NaviMenuModel`,
   tested against it), above the tray. Settings pops up in the same place. Items not
   built yet on Windows show dimmed.
+- **Usage sharing:** the protocol in `docs/telemetry.md`, like the Mac. `TelemetryLog`
+  (`Navi.Core`) counts events per local day in `telemetry.json` beside `settings.json`
+  (`launch` at start, and one per item the `Inbox` adds or bumps, through
+  `Inbox.Added` and `TelemetryEvents.For`), keeps 60 days, and builds the report (the
+  last 7 days with counts, none older than 30). `App/Telemetry.cs` sends it 10 s after
+  launch, then at most once an hour while something new was counted, only while Share
+  Usage is on and the first-launch question (`UsagePrompt`) was answered; closing that
+  question without an answer asks again next launch. Turning it off posts
+  `/v1/forget`. Settings, About has Share Usage and Name. A right-click on Settings… in
+  the tray menu opens the Navi Usage window (`UsageWindow`, `GET /v1/usage`). The
+  server address is `Telemetry.Endpoint`.
 - **Keys (D3):** Shortcut Style in Settings. Windows keys by default: `Win+Shift+S`
   area (Space for window), `PrtSc` fullscreen, `Ctrl+PrtSc` all-in-one, `Win+V`
   history. Mac-style: `Ctrl+Shift+3/4/5`. Both: `Ctrl+Alt+Shift+4/T/5` for scrolling,

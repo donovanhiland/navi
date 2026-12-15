@@ -29,6 +29,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let updater = SPUStandardUpdaterController(startingUpdater: true, updaterDelegate: nil, userDriverDelegate: nil)
     #endif
     lazy var dictation = DictationFeature(inbox: inbox)
+    let telemetry = Telemetry()
     private let historyStore = ShortcutStore.history(defaults: .standard)
     private(set) lazy var historyShortcut: KeyCombo = historyStore.load()
     private var historyHotKey: HotKey?
@@ -77,6 +78,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         case nil: askAboutScreenshotKeys()
         }
         if !dictation.hasChosen { askAboutTalkToType() }
+        if !telemetry.hasAsked { UsagePrompt.ask(telemetry) }
+        telemetry.start(inbox: inbox)
         Task { @MainActor [weak self] in
             try? await Task.sleep(for: .seconds(1))
             self?.settingsWindow.prepare()
@@ -92,6 +95,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         dictation.giveBackFnKey()
         recording.stop()
         inbox.flush()
+        telemetry.flush()
     }
 
     private func askAboutTalkToType() {

@@ -7,7 +7,7 @@ namespace Navi.App;
 
 public static class PanelRows
 {
-    public static Border Row(string title, UIElement? right, Action? onClick, bool enabled = true)
+    public static Border Row(string title, UIElement? right, Action? onClick, bool enabled = true, Action? onRightClick = null)
     {
         var label = new TextBlock { Text = title, VerticalAlignment = VerticalAlignment.Center, Foreground = enabled ? NaviTheme.Text : NaviTheme.Dim };
         var grid = new Grid();
@@ -37,6 +37,14 @@ public static class PanelRows
             e.Handled = true;
             onClick();
         };
+        if (onRightClick is not null)
+        {
+            row.MouseRightButtonUp += (_, e) =>
+            {
+                e.Handled = true;
+                onRightClick();
+            };
+        }
         return row;
     }
 

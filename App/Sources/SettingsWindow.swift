@@ -1,6 +1,7 @@
 import AppKit
 import NaviCapture
 import NaviClipboard
+import NaviCore
 import NaviDictation
 import SwiftUI
 import os
@@ -36,6 +37,7 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
 
     func show(page: SettingsPage? = nil) {
         if let page { model.page = page }
+        if page == .usage { model.showsUsage = true }
         model.color = colorToggles()
         model.colorChoices = colorChoices()
         model.pickColorShortcut = { [app] in app.pickColorShortcut.display }
@@ -108,6 +110,17 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
         model.changeHistoryShortcut = { [app] in app.changeHistoryShortcut() }
         model.clearHistory = { [app] in app.inbox.clearUnpinned() }
         model.checkForUpdates = { [app] in app.updater.checkForUpdates(nil) }
+        let telemetry = app.telemetry
+        model.usageSharing = [
+            .init(
+                id: "shareUsage", title: "Share Usage",
+                detail: "How often you use each feature, never what you capture, copy, or say. Everyone with Navi can see it.",
+                get: { telemetry.isSharing }, set: { telemetry.isSharing = $0 }
+            ),
+        ]
+        model.usageName = { telemetry.name }
+        model.setUsageName = { telemetry.name = $0 }
+        model.fetchUsage = { try await telemetry.fetchUsage() }
     }
 
     private func chooseSaveFolder() {

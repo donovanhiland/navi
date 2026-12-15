@@ -1504,6 +1504,7 @@ const MAP = [
   ['Mic off between dictations, or Keep Microphone Ready', 'AVAudioEngine, 450 ms pre-roll', 'WASAPI shared mode, same pre-roll; Windows shows its mic icon like the macOS dot', 'same'],
   ['Keep Headphone Sound Clear (on by default)', 'InputDevice.pick: with Bluetooth headphones as input and output, the built-in mic listens, so music does not drop to call quality', 'Same rule and tests on the WASAPI default endpoints (hands-free mode drops the sound the same way); the headphones\' mic when the lid is closed or there is no built-in mic', 'same'],
   ['ReleaseTail, Esc cancels, paste and restore clipboard', 'ReleaseTail.swift', 'Same logic and tests, <code>SendInput</code> paste', 'same'],
+  ['Nothing to type into: "Couldn\'t paste" card with Copy', 'PasteTarget (focused element role), PasteFailedCard', 'UI Automation focused element (<code>IUIAutomation::GetFocusedElement</code>, Value or Text pattern, not read-only), same card', 'same'],
   ['Borrow the fn key setting', 'AppleFnUsageType', 'Nothing to borrow', 'simple'],
   ['Dictation benchmark', 'swift run dictation-bench', '<code>dotnet run --project Bench</code> on the same cases', 'same'],
   ['Recording'],

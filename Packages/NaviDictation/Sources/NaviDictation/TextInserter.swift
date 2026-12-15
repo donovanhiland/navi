@@ -48,6 +48,14 @@ enum TextInserter {
         return true
     }
 
+    static func copy(_ text: String, pasteboard: NSPasteboard = .general) {
+        pending?.task.cancel()
+        pending = nil
+        pasteboard.clearContents()
+        pasteboard.setString(text, forType: .string)
+        pasteboard.setData(Data(), forType: NaviPasteboard.ownType)
+    }
+
     private static func takeSaved(from pasteboard: NSPasteboard) -> [SavedItem] {
         guard let waiting = pending else { return save(pasteboard) }
         waiting.task.cancel()

@@ -13,6 +13,7 @@ public final class Inbox {
     public let directory: URL
     public var limit: Int
     public var dictationLimit: Int
+    @ObservationIgnored public var onAdd: (@MainActor (CaptureKind) -> Void)?
 
     @ObservationIgnored private let writer: HistoryWriter
     @ObservationIgnored private var doomedFiles: [URL] = []
@@ -80,6 +81,7 @@ public final class Inbox {
             let item = items[index]
             reposition(index)
             save()
+            onAdd?(kind)
             return item
         }
         let item = CaptureItem(
@@ -273,6 +275,7 @@ public final class Inbox {
         let item = items[index]
         reposition(index)
         save()
+        onAdd?(kind)
         return item
     }
 
@@ -290,6 +293,7 @@ public final class Inbox {
             warmSearch([item])
         }
         trimAndSave()
+        onAdd?(item.kind)
     }
 
     private func trimAndSave() {

@@ -88,10 +88,23 @@ jobs:
           scripts/tests/run.sh
           scripts/release-plan.sh
 
+  telemetry:
+    name: Usage server tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - name: Test the Worker
+        working-directory: telemetry
+        run: npm test
+
   check:
     name: Check
     if: always()
-    needs: [test, build, release-dry-run, script-tests]
+    needs: [test, build, release-dry-run, script-tests, telemetry]
     runs-on: ubuntu-latest
     steps:
       - name: All jobs passed

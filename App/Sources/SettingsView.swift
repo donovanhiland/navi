@@ -1,3 +1,4 @@
+import NaviCore
 import NaviDictation
 import SwiftUI
 
@@ -57,6 +58,11 @@ final class SettingsModel {
     var changeHistoryShortcut: @MainActor () -> Void = {}
     var clearHistory: @MainActor () -> Void = {}
     var checkForUpdates: @MainActor () -> Void = {}
+    var usageSharing: [Toggle] = []
+    var usageName: @MainActor () -> String = { "" }
+    var setUsageName: @MainActor (String) -> Void = { _ in }
+    var fetchUsage: @MainActor () async throws -> UsageSummary = { throw URLError(.cancelled) }
+    var showsUsage = false
     var page: SettingsPage = .capture
     private(set) var revision = 0
 
@@ -120,10 +126,22 @@ final class SettingsModel {
         _ = revision
         return !followsSystemSaveFolder()
     }
+
+    var nameBinding: Binding<String> {
+        Binding(
+            get: { [self] in _ = revision; return usageName() },
+            set: { [self] value in setUsageName(value); refresh() }
+        )
+    }
+
+    func revealUsage() {
+        showsUsage = true
+        page = .usage
+    }
 }
 
 enum SettingsPage: String, CaseIterable, Identifiable {
-    case capture, talkToType, vocabulary, history, permissions, about
+    case capture, talkToType, vocabulary, history, permissions, about, usage
 
     var id: String { rawValue }
 
@@ -135,6 +153,7 @@ enum SettingsPage: String, CaseIterable, Identifiable {
         case .history: "History"
         case .permissions: "Permissions"
         case .about: "About"
+        case .usage: "Usage"
         }
     }
 
@@ -146,6 +165,7 @@ enum SettingsPage: String, CaseIterable, Identifiable {
         case .history: "clock.arrow.circlepath"
         case .permissions: "lock.shield"
         case .about: "info.circle"
+        case .usage: "chart.bar"
         }
     }
 }
@@ -167,6 +187,9 @@ struct SettingsView: View {
                 SidebarRow(page: page, showsBadge: page == .permissions && model.isMissingPermission)
                     .tag(page)
             }
+            .contextMenu {
+                Button("Show Everyone's Usage", action: model.revealUsage)
+            }
             .frame(minWidth: SettingsMetrics.sidebarWidth)
             .navigationSplitViewColumnWidth(SettingsMetrics.sidebarWidth)
             .toolbar(removing: .sidebarToggle)
@@ -178,7 +201,13 @@ struct SettingsView: View {
     }
 
     private var pages: [SettingsPage] {
-        SettingsPage.allCases.filter { $0 != .vocabulary || model.vocabulary != nil }
+        SettingsPage.allCases.filter { page in
+            switch page {
+            case .vocabulary: model.vocabulary != nil
+            case .usage: model.showsUsage || model.page == .usage
+            default: true
+            }
+        }
     }
 
     @ViewBuilder private var detail: some View {
@@ -190,6 +219,7 @@ struct SettingsView: View {
         case .history: HistoryPage(model: model)
         case .permissions: PermissionsPage(model: model)
         case .about: AboutPage(model: model)
+        case .usage: UsagePage(model: model)
         }
     }
 }
@@ -400,6 +430,12 @@ private struct AboutPage: View {
                     Button("Check Now", action: model.checkForUpdates)
                 }
             }
+            Section {
+                ToggleRows(toggles: model.shown(model.usageSharing), model: model)
+                TextField("Name", text: model.nameBinding, prompt: Text("Optional"))
+            } header: {
+                SectionTitle("Usage")
+            }
         }
         .formStyle(.grouped)
     }
@@ -409,5 +445,83 @@ private struct AboutPage: View {
         let short = info?["CFBundleShortVersionString"] as? String ?? ""
         let build = info?["CFBundleVersion"] as? String ?? ""
         return build.isEmpty ? short : "\(short) (\(build))"
+    }
+}
+
+private struct UsagePage: View {
+    private enum Load {
+        case loading
+        case loaded(UsageSummary)
+        case failed
+    }
+
+    let model: SettingsModel
+    @State private var load = Load.loading
+
+    var body: some View {
+        Form {
+            switch load {
+            case .loading:
+                Section {
+                    HStack(spacing: 8) {
+                        ProgressView().controlSize(.small)
+                        Text("Loading…").foregroundStyle(.secondary)
+                    }
+                }
+            case .failed:
+                Section {
+                    LabeledContent {
+                        Button("Try Again") { Task { await refresh() } }
+                    } label: {
+                        Text("Couldn't load usage")
+                        Text("Check your connection")
+                    }
+                }
+            case let .loaded(summary):
+                Section {
+                    if summary.people.isEmpty {
+                        Text("No one has shared usage yet").foregroundStyle(.secondary)
+                    }
+                    ForEach(Array(summary.people.enumerated()), id: \.offset) { _, person in
+                        UsageRow(person: person)
+                    }
+                } header: {
+                    HStack {
+                        SectionTitle(summary.headline)
+                        Spacer()
+                        Button("Refresh") { Task { await refresh() } }
+                            .controlSize(.small)
+                    }
+                }
+            }
+        }
+        .formStyle(.grouped)
+        .task { await refresh() }
+    }
+
+    private func refresh() async {
+        if case .failed = load { load = .loading }
+        do {
+            load = .loaded(try await model.fetchUsage())
+        } catch {
+            load = .failed
+        }
+    }
+}
+
+private struct UsageRow: View {
+    let person: UsageSummary.Person
+
+    var body: some View {
+        LabeledContent {
+            VStack(alignment: .trailing, spacing: 2) {
+                Text(person.lastSeenText())
+                Text("\(person.activeDays) of 30 days").foregroundStyle(.secondary)
+            }
+            .font(.callout)
+        } label: {
+            Text(person.displayName)
+            Text("\(person.platformTitle) \(person.version) · \(person.topFeatures)")
+        }
     }
 }

@@ -25,6 +25,8 @@ public sealed partial class Inbox
 
     public event EventHandler? Changed;
 
+    public event EventHandler<CaptureKind>? Added;
+
     public string Directory { get; }
 
     public int Limit { get; }
@@ -42,10 +44,10 @@ public sealed partial class Inbox
         var at = now ?? DateTimeOffset.UtcNow;
         var hash = Hash(Encoding.UTF8.GetBytes(text));
         var existing = Bump(hash, kind, at);
-        if (existing is not null) return existing;
+        if (existing is not null) return Announce(existing);
         var item = new CaptureItem(Guid.NewGuid(), kind, at, at, 1, false, text, null, sourceApp, sourceBundleId, hash);
         Insert(item);
-        return item;
+        return Announce(item);
     }
 
     public CaptureItem? AddFile(byte[] data, string fileExtension, CaptureKind kind, string? sourceApp = null, string? sourceBundleId = null, bool deduplicate = true, DateTimeOffset? now = null)
@@ -57,7 +59,7 @@ public sealed partial class Inbox
         if (deduplicate)
         {
             var existing = Bump(hash, kind, at);
-            if (existing is not null) return existing;
+            if (existing is not null) return Announce(existing);
         }
         var id = Guid.NewGuid();
         var name = $"{HistoryJson.IdString(id)}.{fileExtension}";
@@ -73,7 +75,7 @@ public sealed partial class Inbox
         }
         var item = new CaptureItem(id, kind, at, at, 1, false, null, name, sourceApp, sourceBundleId, hash);
         Insert(item);
-        return item;
+        return Announce(item);
     }
 
     public CaptureItem? MoveFileIn(string sourcePath, string fileExtension, CaptureKind kind, string? sourceApp = null, DateTimeOffset? now = null)
@@ -97,7 +99,7 @@ public sealed partial class Inbox
         }
         var item = new CaptureItem(id, kind, at, at, 1, false, null, name, sourceApp, null, hash);
         Insert(item);
-        return item;
+        return Announce(item);
     }
 
     public bool UpdateFile(Guid id, byte[] data)
@@ -195,6 +197,12 @@ public sealed partial class Inbox
         var temp = path + ".tmp";
         File.WriteAllBytes(temp, data);
         File.Move(temp, path, overwrite: true);
+    }
+
+    private CaptureItem Announce(CaptureItem item)
+    {
+        Added?.Invoke(this, item.Kind);
+        return item;
     }
 
     private CaptureItem? Find(Guid id) => items.FirstOrDefault(x => x.Id == id);

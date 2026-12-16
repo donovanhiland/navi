@@ -1,7 +1,7 @@
 # Navi privacy policy
 
-Navi (for Mac and for iPhone) does not collect, store on a server, sell, or
-share any personal data.
+Navi does not sell any data. Navi for iPhone collects nothing. Navi for Mac
+and Windows can share usage counts, as described below, and only that.
 
 - **Speech.** When you talk to type, Navi records your voice only while you
   dictate. The audio is turned into text on your device (Parakeet through
@@ -17,6 +17,14 @@ share any personal data.
 - **Network.** Navi downloads the speech model once (from Hugging Face) and,
   on the Mac, checks GitHub for updates. Neither request includes your audio,
   text, or any account information.
-- **No accounts, analytics, ads, or tracking.**
+- **Usage sharing (Mac and Windows).** On first launch Navi asks whether to
+  share usage, with an optional name. If you say yes, it sends, at most once
+  an hour, how many times a day you used each feature (copies, screenshots,
+  recordings, dictations, launches), your Navi and system version, a random
+  install ID, and the name you gave. Never what you copy, capture, or say,
+  and no file or app names. Everyone with Navi can see the names and counts.
+  Turn it off in Settings, About, and Navi deletes your data from the server.
+  Details: [telemetry.md](telemetry.md).
+- **No accounts, ads, or tracking.**
 
 Questions: open an issue at https://github.com/donovanhiland/navi/issues.

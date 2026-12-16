@@ -21,11 +21,14 @@ public sealed class NaviApp : IDisposable
     private readonly SettingsStore settings;
     private readonly Inbox inbox;
     private readonly Updater updater;
+    private readonly Telemetry telemetry;
     private TrayIcon? tray;
     private HotKeys? hotKeys;
     private KeyboardHook? keyboardHook;
     private NaviPopup? open;
     private SettingsWindow? settingsWindow;
+    private UsageWindow? usageWindow;
+    private UsagePrompt? usagePrompt;
     private AreaOverlay? overlay;
     private (Frame Frozen, Frame Dim, PixelRect Screen)? area;
     private CornerCards? cards;
@@ -55,6 +58,7 @@ public sealed class NaviApp : IDisposable
         settings = new SettingsStore(directory);
         inbox = new Inbox(directory);
         updater = new Updater(application.Shutdown);
+        telemetry = new Telemetry(settings, inbox, directory);
     }
 
     public void Start()
@@ -91,6 +95,8 @@ public sealed class NaviApp : IDisposable
         StartupRegistration.Apply(settings.Current.StartWithWindows);
         settings.Changed += OnSettingsChanged;
         updater.Start();
+        telemetry.Start();
+        if (!settings.Current.AskedAboutUsage) application.Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.ApplicationIdle, AskAboutUsage);
         using (var self = System.Diagnostics.Process.GetCurrentProcess()) Timing.LogMilliseconds("launch → ready", (DateTime.Now - self.StartTime).TotalMilliseconds);
     }
 
@@ -114,6 +120,9 @@ public sealed class NaviApp : IDisposable
         Microsoft.Win32.SystemEvents.DisplaySettingsChanged -= OnDisplaysChanged;
         ScreenGrabber.Reset();
         updater.Dispose();
+        telemetry.Dispose();
+        usagePrompt?.Close();
+        usageWindow?.Close();
         open?.Close();
         settingsWindow?.Close();
         overlay?.Dispose();
@@ -799,7 +808,8 @@ public sealed class NaviApp : IDisposable
     private void ShowMenu(System.Drawing.Point at)
     {
         var state = new MenuState(settings.Current.ShortcutStyle, IsRecording: recorder is not null, HasPins: pins?.HasPins ?? false, HasCards: cards?.HasCards ?? false);
-        var menu = new MenuPanel(NaviMenuModel.Build(state), Built.Contains, Run);
+        var rightClicks = new Dictionary<MenuCommand, Action> { [MenuCommand.Settings] = () => application.Dispatcher.BeginInvoke(ShowUsage) };
+        var menu = new MenuPanel(NaviMenuModel.Build(state), Built.Contains, Run, rightClicks: rightClicks);
         Present(menu, at);
     }
 
@@ -812,6 +822,27 @@ public sealed class NaviApp : IDisposable
             settingsWindow = window;
         }
         settingsWindow.Open(page);
+    }
+
+    private void ShowUsage()
+    {
+        if (usageWindow is null)
+        {
+            var window = new UsageWindow();
+            window.Closed += (_, _) => { if (usageWindow == window) usageWindow = null; };
+            usageWindow = window;
+        }
+        usageWindow.Open();
+    }
+
+    private void AskAboutUsage()
+    {
+        if (usagePrompt is not null || settings.Current.AskedAboutUsage) return;
+        var prompt = new UsagePrompt(settings);
+        prompt.Closed += (_, _) => { if (usagePrompt == prompt) usagePrompt = null; };
+        usagePrompt = prompt;
+        prompt.Show();
+        prompt.Activate();
     }
 
     private void Present(NaviPopup popup, System.Drawing.Point at)

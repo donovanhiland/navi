@@ -1,0 +1,9 @@
+name = "navi-telemetry"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+workers_dev = true
+
+[[d1_databases]]
+binding = "DB"
+database_name = "navi-telemetry"
+database_id = "5337a4b9-9cd7-4777-a8d4-3c521ad514a8"

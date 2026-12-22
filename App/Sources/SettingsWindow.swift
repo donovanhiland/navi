@@ -109,7 +109,14 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
         model.historyShortcut = { [app] in app.historyShortcut.display }
         model.changeHistoryShortcut = { [app] in app.changeHistoryShortcut() }
         model.clearHistory = { [app] in app.inbox.clearUnpinned() }
+        #if DEBUG
+        model.checkForUpdates = {
+            guard let releases = URL(string: "https://github.com/donovanhiland/navi/releases") else { return }
+            NSWorkspace.shared.open(releases)
+        }
+        #else
         model.checkForUpdates = { [app] in app.updater.checkForUpdates(nil) }
+        #endif
         let telemetry = app.telemetry
         model.usageSharing = [
             .init(

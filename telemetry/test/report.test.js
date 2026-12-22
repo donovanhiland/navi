@@ -10,7 +10,6 @@ test("the shared fixture is a valid report", () => {
   const { report, error } = parseReport(fixture, now);
   assert.equal(error, undefined);
   assert.equal(report.install, "6F1C2B9A-3D4E-4F50-8A61-7B8C9D0E1F23");
-  assert.equal(report.name, "Alex");
   assert.deepEqual(report.days[0], { day: "2026-12-14", counts: { launch: 1, screenshot: 4, clip: 12 } });
 });
 
@@ -19,12 +18,10 @@ test("install IDs are stored in upper case", () => {
   assert.equal(report.install, fixture.install);
 });
 
-test("names are trimmed, cut to 60 characters, and blank names become null", () => {
-  assert.equal(parseReport({ ...fixture, name: "  Sam\n " }, now).report.name, "Sam");
-  assert.equal(parseReport({ ...fixture, name: "x".repeat(80) }, now).report.name.length, 60);
-  assert.equal(parseReport({ ...fixture, name: "   " }, now).report.name, null);
-  assert.equal(parseReport({ ...fixture, name: undefined }, now).report.name, null);
-  assert.ok(parseReport({ ...fixture, name: 5 }, now).error);
+test("a name from an older Navi is accepted and dropped", () => {
+  const { report, error } = parseReport({ ...fixture, name: "Alex" }, now);
+  assert.equal(error, undefined);
+  assert.ok(!("name" in report));
 });
 
 test("bad reports are refused", () => {
@@ -54,25 +51,24 @@ test("zero counts are dropped", () => {
   assert.deepEqual(report.days[0].counts, { clip: 2 });
 });
 
-test("summarize adds up the last 30 days and leaves out install IDs", () => {
+test("summarize adds up everyone's last 30 days and describes no single install", () => {
   const installs = [
-    { id: "A", name: "Alex", platform: "mac", channel: "release", version: "0.2.12", os: "26.1", first_seen: "2026-11-20T10:00:00Z", last_seen: "2026-12-15T09:00:00Z" },
-    { id: "B", name: null, platform: "windows", channel: "release", version: "0.2.11", os: "10.0.26100", first_seen: "2026-11-01T10:00:00Z", last_seen: "2026-12-01T09:00:00Z" },
-    { id: "C", name: "Old", platform: "mac", channel: "dev", version: "0.1.0", os: "15.0", first_seen: "2026-10-01T10:00:00Z", last_seen: "2026-10-02T09:00:00Z" },
+    { last_seen: "2026-12-15T09:00:00Z" },
+    { last_seen: "2026-12-01T09:00:00Z" },
+    { last_seen: "2026-10-02T09:00:00Z" },
   ];
   const counts = [
-    { install_id: "A", day: "2026-12-14", event: "screenshot", count: 4 },
-    { install_id: "A", day: "2026-12-15", event: "screenshot", count: 1 },
-    { install_id: "A", day: "2026-12-15", event: "launch", count: 1 },
-    { install_id: "A", day: "2026-11-01", event: "screenshot", count: 50 },
-    { install_id: "B", day: "2026-12-01", event: "dictation", count: 3 },
+    { day: "2026-12-14", event: "screenshot", count: 4 },
+    { day: "2026-12-15", event: "screenshot", count: 1 },
+    { day: "2026-12-15", event: "launch", count: 1 },
+    { day: "2026-11-01", event: "screenshot", count: 50 },
+    { day: "2026-12-01", event: "dictation", count: 3 },
   ];
-  const summary = summarize(installs, counts, now);
-  assert.equal(summary.activeMonth, 2);
-  assert.equal(summary.activeWeek, 1);
-  assert.deepEqual(summary.people.map((person) => person.name), ["Alex", null]);
-  assert.deepEqual(summary.people[0].counts, { screenshot: 5, launch: 1 });
-  assert.equal(summary.people[0].activeDays, 2);
-  assert.equal(summary.people[1].activeDays, 1);
-  assert.ok(!JSON.stringify(summary).includes('"id"'));
+  assert.deepEqual(summarize(installs, counts, now), {
+    generatedAt: now.toISOString(),
+    activeWeek: 1,
+    activeMonth: 2,
+    counts: { screenshot: 5, launch: 1, dictation: 3 },
+    people: [],
+  });
 });

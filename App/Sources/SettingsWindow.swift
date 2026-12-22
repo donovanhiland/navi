@@ -114,12 +114,10 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
         model.usageSharing = [
             .init(
                 id: "shareUsage", title: "Share Usage",
-                detail: "How often you use each feature, never what you capture, copy, or say. Everyone with Navi can see it.",
+                detail: "Counts how often each feature is used, with no name attached. Never what you capture, copy, or say.",
                 get: { telemetry.isSharing }, set: { telemetry.isSharing = $0 }
             ),
         ]
-        model.usageName = { telemetry.name }
-        model.setUsageName = { telemetry.name = $0 }
         model.fetchUsage = { try await telemetry.fetchUsage() }
     }
 

@@ -39,37 +39,6 @@ public sealed class NaviSwitch : Border
     }
 }
 
-public sealed class NaviTextBox : TextBox
-{
-    public NaviTextBox(string? text, string placeholder)
-    {
-        Text = text ?? string.Empty;
-        Foreground = NaviTheme.Text;
-        CaretBrush = NaviTheme.Text;
-        SelectionBrush = NaviTheme.Accent;
-        BorderBrush = NaviTheme.SurfaceEdge;
-        BorderThickness = new Thickness(1);
-        Padding = new Thickness(6, 4, 6, 4);
-        FontSize = NaviTheme.FontSize;
-        VerticalContentAlignment = VerticalAlignment.Center;
-        System.Windows.Automation.AutomationProperties.SetName(this, placeholder);
-        var hint = Hint(placeholder);
-        Background = Text.Length == 0 ? hint : NaviTheme.SegmentTrack;
-        TextChanged += (_, _) => Background = Text.Length == 0 ? hint : NaviTheme.SegmentTrack;
-    }
-
-    private static VisualBrush Hint(string placeholder)
-    {
-        var hint = new TextBlock { Text = placeholder, Foreground = NaviTheme.Dim, FontFamily = NaviTheme.Font, FontSize = NaviTheme.FontSize, VerticalAlignment = VerticalAlignment.Center };
-        return new VisualBrush(new Border { Width = 2000, Height = 80, Background = NaviTheme.SegmentTrack, Padding = new Thickness(8, 0, 0, 0), Child = hint })
-        {
-            Stretch = Stretch.None,
-            AlignmentX = AlignmentX.Left,
-            AlignmentY = AlignmentY.Center,
-        };
-    }
-}
-
 public sealed class NaviButton : Border
 {
     public NaviButton(string text, bool primary)

@@ -1,4 +1,6 @@
 import { parseInstall, parseReport, summarize, windowStart } from "./report.js";
+import { renderPage } from "./page.js";
+import { readStats } from "./stats.js";
 
 const maxBody = 16 * 1024;
 const maxInstalls = 5000;
@@ -26,7 +28,7 @@ async function report(request, env) {
   const now = new Date();
   const parsed = parseReport(read.body, now);
   if (parsed.error) return json({ error: parsed.error }, 400);
-  const { install, name, platform, channel, version, os, days } = parsed.report;
+  const { install, platform, channel, version, os, days } = parsed.report;
   const known = await env.DB.prepare("SELECT 1 FROM installs WHERE id = ?").bind(install).first();
   if (!known) {
     const total = await env.DB.prepare("SELECT COUNT(*) AS n FROM installs").first("n");
@@ -36,10 +38,10 @@ async function report(request, env) {
   const statements = [
     env.DB.prepare(
       `INSERT INTO installs (id, name, platform, channel, version, os, first_seen, last_seen)
-       VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?7)
-       ON CONFLICT(id) DO UPDATE SET name = excluded.name, platform = excluded.platform,
+       VALUES (?1, NULL, ?2, ?3, ?4, ?5, ?6, ?6)
+       ON CONFLICT(id) DO UPDATE SET name = NULL, platform = excluded.platform,
          channel = excluded.channel, version = excluded.version, os = excluded.os, last_seen = excluded.last_seen`,
-    ).bind(install, name, platform, channel, version, os, seen),
+    ).bind(install, platform, channel, version, os, seen),
   ];
   const upsert = env.DB.prepare(
     `INSERT INTO counts (install_id, day, event, count) VALUES (?1, ?2, ?3, ?4)
@@ -70,10 +72,21 @@ async function usage(env) {
   const now = new Date();
   const start = windowStart(now);
   const [installs, counts] = await Promise.all([
-    env.DB.prepare("SELECT * FROM installs WHERE last_seen >= ?").bind(start).all(),
-    env.DB.prepare("SELECT install_id, day, event, count FROM counts WHERE day >= ?").bind(start).all(),
+    env.DB.prepare("SELECT last_seen FROM installs WHERE last_seen >= ?").bind(start).all(),
+    env.DB.prepare("SELECT day, event, count FROM counts WHERE day >= ?").bind(start).all(),
   ]);
   return json(summarize(installs.results, counts.results, now), 200, { "cache-control": "max-age=60" });
+}
+
+async function page(env) {
+  return new Response(renderPage(await readStats(env.DB)), {
+    headers: {
+      "content-type": "text/html; charset=utf-8",
+      "cache-control": "max-age=60",
+      "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'",
+      "x-content-type-options": "nosniff",
+    },
+  });
 }
 
 export default {
@@ -83,6 +96,8 @@ export default {
       if (request.method === "POST" && pathname === "/v1/report") return await report(request, env);
       if (request.method === "POST" && pathname === "/v1/forget") return await forget(request, env);
       if (request.method === "GET" && pathname === "/v1/usage") return await usage(env);
+      if (request.method === "GET" && pathname === "/v1/stats") return json(await readStats(env.DB), 200, { "cache-control": "max-age=60" });
+      if (request.method === "GET" && pathname === "/") return await page(env);
       return json({ error: "Not found" }, 404);
     } catch (error) {
       console.error(error);

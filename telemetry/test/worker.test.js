@@ -27,24 +27,35 @@ function call(env, method, path, body) {
   return worker.fetch(new Request(`https://navi.test${path}`, init), env);
 }
 
-test("a report shows up in usage, under its name", async () => {
+const otherInstall = "0A1B2C3D-3D4E-4F50-8A61-7B8C9D0E1F23";
+
+test("usage adds every install together and lists nobody", async () => {
   const env = { DB: fakeD1() };
   assert.equal((await call(env, "POST", "/v1/report", reportFor())).status, 204);
+  assert.equal((await call(env, "POST", "/v1/report", reportFor({ install: otherInstall }))).status, 204);
   const usage = await (await call(env, "GET", "/v1/usage")).json();
-  assert.equal(usage.activeWeek, 1);
-  assert.equal(usage.people[0].name, "Alex");
-  assert.deepEqual(usage.people[0].counts, { launch: 3, screenshot: 4, dictation: 7 });
-  assert.equal(usage.people[0].activeDays, 2);
+  assert.equal(usage.activeWeek, 2);
+  assert.deepEqual(usage.counts, { launch: 6, screenshot: 8, dictation: 14 });
+  assert.deepEqual(usage.people, []);
+});
+
+test("a name from an older Navi is never stored, and a stored one is cleared", async () => {
+  const env = { DB: fakeD1() };
+  const stored = () => env.DB.raw.prepare("SELECT name FROM installs").get().name;
+  await call(env, "POST", "/v1/report", reportFor({ name: "Alex" }));
+  assert.equal(stored(), null);
+  env.DB.raw.exec("UPDATE installs SET name = 'Alex'");
+  await call(env, "POST", "/v1/report", reportFor({ name: "Alex" }));
+  assert.equal(stored(), null);
 });
 
 test("sending a day again keeps the larger count", async () => {
   const env = { DB: fakeD1() };
   await call(env, "POST", "/v1/report", reportFor());
-  await call(env, "POST", "/v1/report", reportFor({ name: "Alex R", days: [{ day: today(), counts: { launch: 1, dictation: 9 } }] }));
+  await call(env, "POST", "/v1/report", reportFor({ days: [{ day: today(), counts: { launch: 1, dictation: 9 } }] }));
   const usage = await (await call(env, "GET", "/v1/usage")).json();
-  assert.equal(usage.people.length, 1);
-  assert.equal(usage.people[0].name, "Alex R");
-  assert.deepEqual(usage.people[0].counts, { launch: 3, screenshot: 4, dictation: 9 });
+  assert.equal(usage.activeMonth, 1);
+  assert.deepEqual(usage.counts, { launch: 3, screenshot: 4, dictation: 9 });
 });
 
 test("forget deletes the install and its counts", async () => {
@@ -52,7 +63,8 @@ test("forget deletes the install and its counts", async () => {
   await call(env, "POST", "/v1/report", reportFor());
   assert.equal((await call(env, "POST", "/v1/forget", { install: fixture.install.toLowerCase() })).status, 204);
   const usage = await (await call(env, "GET", "/v1/usage")).json();
-  assert.equal(usage.people.length, 0);
+  assert.equal(usage.activeMonth, 0);
+  assert.deepEqual(usage.counts, {});
   assert.equal(env.DB.raw.prepare("SELECT COUNT(*) AS n FROM counts").get().n, 0);
 });
 

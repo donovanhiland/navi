@@ -77,8 +77,7 @@ public sealed class Telemetry : IDisposable
         }
         var turnedOn = next.ShareUsage && !before.ShareUsage;
         var answered = next.AskedAboutUsage && !before.AskedAboutUsage;
-        var renamed = next.UsageName != before.UsageName;
-        if (!next.ShareUsage || !(turnedOn || answered || renamed)) return;
+        if (!next.ShareUsage || !(turnedOn || answered)) return;
         forgetPending = false;
         log.MarkDirty();
         timer.Stop();
@@ -115,7 +114,7 @@ public sealed class Telemetry : IDisposable
         try
         {
             var revision = log.Revision;
-            var body = log.Report(current.UsageName, Client, DateTime.Now);
+            var body = log.Report(Client, DateTime.Now);
             if (await PostAsync("/v1/report", body).ConfigureAwait(true) && settings.Current.ShareUsage) log.MarkSent(revision);
         }
         finally

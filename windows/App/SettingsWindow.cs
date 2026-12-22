@@ -20,9 +20,7 @@ public sealed class SettingsWindow : Window
     private readonly Action checkForUpdates;
     private readonly StackPanel sidebar = new() { Margin = new Thickness(8, 12, 8, 8) };
     private readonly StackPanel page = new() { Margin = new Thickness(24, 16, 24, 24) };
-    private readonly DispatcherTimer nameSave = new() { Interval = TimeSpan.FromMilliseconds(400) };
     private SettingsPage current = SettingsPage.Capture;
-    private NaviTextBox? nameBox;
     private bool cleared;
 
     public SettingsWindow(SettingsStore store, Inbox inbox, Action checkForUpdates)
@@ -45,12 +43,7 @@ public sealed class SettingsWindow : Window
         Activated += (_, _) => Render();
         PreviewKeyDown += OnKey;
         store.Changed += OnSettingsChanged;
-        Closed += (_, _) =>
-        {
-            SaveName();
-            store.Changed -= OnSettingsChanged;
-        };
-        nameSave.Tick += (_, _) => SaveName();
+        Closed += (_, _) => store.Changed -= OnSettingsChanged;
         Render();
     }
 
@@ -76,11 +69,7 @@ public sealed class SettingsWindow : Window
         return grid;
     }
 
-    private void OnSettingsChanged(object? sender, NaviSettings settings) => Dispatcher.BeginInvoke(() =>
-    {
-        if (nameBox is { IsKeyboardFocusWithin: true }) return;
-        Render();
-    });
+    private void OnSettingsChanged(object? sender, NaviSettings settings) => Dispatcher.BeginInvoke(Render);
 
     private void OnKey(object sender, KeyEventArgs e)
     {
@@ -92,8 +81,6 @@ public sealed class SettingsWindow : Window
 
     private void Render()
     {
-        if (nameBox is not null) SaveName();
-        nameBox = null;
         RenderSidebar();
         page.Children.Clear();
         page.Children.Add(new TextBlock
@@ -256,33 +243,8 @@ public sealed class SettingsWindow : Window
         Group(null,
             Row("Version", null, PanelRows.Shortcut(AppVersion()), onClick: null),
             Row("Updates", null, PanelRows.SmallButton("Check Now"), checkForUpdates));
-        var name = new NaviTextBox(s.UsageName, "Optional") { Width = 200, MaxLength = TelemetryLog.MaxNameLength };
-        name.TextChanged += (_, _) =>
-        {
-            nameSave.Stop();
-            nameSave.Start();
-        };
-        name.LostKeyboardFocus += (_, _) => SaveName();
-        name.KeyDown += (_, e) =>
-        {
-            if (e.Key != Key.Enter) return;
-            e.Handled = true;
-            SaveName();
-            Keyboard.ClearFocus();
-        };
-        nameBox = name;
         Group("Usage",
-            Toggle("Share Usage", UsageSharing.Detail, s.ShareUsage, x => x with { ShareUsage = !x.ShareUsage, AskedAboutUsage = true }),
-            Row("Name", "Shown with your usage. Leave it empty to show as Anonymous.", name, onClick: null));
-    }
-
-    private void SaveName()
-    {
-        nameSave.Stop();
-        if (nameBox is null) return;
-        var name = TelemetryLog.CleanName(nameBox.Text);
-        if (name == store.Current.UsageName) return;
-        store.Update(x => x with { UsageName = name });
+            Toggle("Share Usage", UsageSharing.Detail, s.ShareUsage, x => x with { ShareUsage = !x.ShareUsage, AskedAboutUsage = true }));
     }
 
     internal static string AppVersion()

@@ -43,7 +43,6 @@ public sealed partial class TelemetryLog
     public const int ReportDays = 7;
     public const int ReportWindowDays = 30;
     public const int MaxCount = 100_000;
-    public const int MaxNameLength = 60;
     public const int MaxEventsPerDay = 32;
 
     private readonly Lock gate = new();
@@ -82,17 +81,6 @@ public sealed partial class TelemetryLog
     }
 
     public static string DayKey(DateTime localNow) => localNow.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
-
-    public static string? CleanName(string? name)
-    {
-        if (name is null) return null;
-        var builder = new StringBuilder(name.Length);
-        foreach (var c in name) if (!char.IsControl(c)) builder.Append(c);
-        var trimmed = builder.ToString().Trim();
-        if (trimmed.Length == 0) return null;
-        var runes = trimmed.EnumerateRunes().Take(MaxNameLength);
-        return string.Concat(runes.Select(r => r.ToString()));
-    }
 
     public void Record(string eventName, DateTime localNow)
     {
@@ -139,7 +127,7 @@ public sealed partial class TelemetryLog
         }
     }
 
-    public string Report(string? name, TelemetryClient client, DateTime localNow)
+    public string Report(TelemetryClient client, DateTime localNow)
     {
         ArgumentNullException.ThrowIfNull(client);
         lock (gate)
@@ -155,9 +143,6 @@ public sealed partial class TelemetryLog
             {
                 writer.WriteStartObject();
                 writer.WriteString("install", HistoryJson.IdString(InstallId));
-                var clean = CleanName(name);
-                if (clean is null) writer.WriteNull("name");
-                else writer.WriteString("name", clean);
                 writer.WriteString("platform", client.Platform);
                 writer.WriteString("channel", client.Channel);
                 writer.WriteString("version", client.Version);

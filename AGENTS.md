@@ -248,11 +248,14 @@ video editor.
   copy that bumps an old item counts too). It sends the last 7 days 10 s after launch,
   then hourly while there are new counts, to the Cloudflare Worker in `telemetry/`
   (`Telemetry.endpoint`); the server keeps the larger count per day, so a resend is
-  safe. The first launch asks (`UsagePrompt`: Share or Don't Share, optional name);
-  Settings, About has "Share Usage" and the name. Turning it off deletes the install
-  on the server. Everyone can see everyone's usage: ⌥ in the Navi menu turns
-  Settings… into Usage…, or right-click the Settings sidebar. The page reads
-  `GET /v1/usage` (no install IDs in it).
+  safe. The first launch asks (`UsagePrompt`: Share or Don't Share);
+  Settings, About has "Share Usage". Turning it off deletes the install on the server.
+  It measures features, not people: no name is asked for, sent, or stored, and
+  `GET /v1/usage` returns only 30-day totals across all installs. ⌥ in the Navi menu
+  turns Settings… into Usage…, or right-click the Settings sidebar, to see them. The
+  server's root page (`telemetry/src/page.js`, `GET /v1/stats`) is the public stats page:
+  totals, active people, daily charts, and high scores for everyone together. Do not add
+  names or per-install rows.
 - **Two kinds of UI:**
   - *Quick pickers* for fast actions, such as the Maccy-style clipboard menu at
     the mouse. Fast in, fast out.
@@ -802,7 +805,7 @@ Settings. The app targets `net10.0-windows10.0.22621.0` for the WinRT OCR API.
   launch, then at most once an hour while something new was counted, only while Share
   Usage is on and the first-launch question (`UsagePrompt`) was answered; closing that
   question without an answer asks again next launch. Turning it off posts
-  `/v1/forget`. Settings, About has Share Usage and Name. A right-click on Settings… in
+  `/v1/forget`. Settings, About has Share Usage. A right-click on Settings… in
   the tray menu opens the Navi Usage window (`UsageWindow`, `GET /v1/usage`). The
   server address is `Telemetry.Endpoint`.
 - **Keys (D3):** Shortcut Style in Settings. Windows keys by default: `Win+Shift+S`

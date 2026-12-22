@@ -1,5 +1,4 @@
 export const limits = {
-  name: 60,
   version: 32,
   os: 32,
   days: 14,
@@ -59,8 +58,6 @@ export function parseReport(body, now = new Date()) {
   if (!install) return { error: "install must be a UUID" };
   if (!platforms.has(body.platform)) return { error: "platform must be mac or windows" };
   if (!channels.has(body.channel)) return { error: "channel must be release or dev" };
-  const name = shortText(body.name, limits.name);
-  if (name === undefined) return { error: "name must be text" };
   const version = shortText(body.version, limits.version);
   const os = shortText(body.os, limits.os);
   if (!version || !os) return { error: "version and os are required" };
@@ -76,7 +73,7 @@ export function parseReport(body, now = new Date()) {
     seen.add(day.day);
     days.push(day);
   }
-  return { report: { install, name, platform: body.platform, channel: body.channel, version, os, days } };
+  return { report: { install, platform: body.platform, channel: body.channel, version, os, days } };
 }
 
 export function windowStart(now = new Date()) {
@@ -86,39 +83,16 @@ export function windowStart(now = new Date()) {
 export function summarize(installs, counts, now = new Date()) {
   const start = windowStart(now);
   const weekStart = dayString(new Date(now.getTime() - limits.weekDays * dayMs));
-  const byInstall = new Map();
-  for (const row of counts) {
-    if (row.day < start) continue;
-    let entry = byInstall.get(row.install_id);
-    if (!entry) {
-      entry = { days: new Set(), counts: {}, lastDay: "" };
-      byInstall.set(row.install_id, entry);
-    }
-    if (row.count > 0) entry.days.add(row.day);
-    if (row.day > entry.lastDay) entry.lastDay = row.day;
-    entry.counts[row.event] = (entry.counts[row.event] ?? 0) + row.count;
+  const seenDays = installs.map((install) => install.last_seen.slice(0, 10)).filter((day) => day >= start);
+  const totals = {};
+  for (const { day, event, count } of counts) {
+    if (day >= start && count > 0) totals[event] = (totals[event] ?? 0) + count;
   }
-  const people = installs
-    .filter((install) => install.last_seen.slice(0, 10) >= start)
-    .map((install) => {
-      const usage = byInstall.get(install.id);
-      return {
-        name: install.name ?? null,
-        platform: install.platform,
-        channel: install.channel,
-        version: install.version,
-        os: install.os,
-        firstSeen: install.first_seen,
-        lastSeen: install.last_seen,
-        activeDays: usage ? usage.days.size : 0,
-        counts: usage ? usage.counts : {},
-      };
-    })
-    .sort((a, b) => (a.lastSeen < b.lastSeen ? 1 : a.lastSeen > b.lastSeen ? -1 : 0));
   return {
     generatedAt: now.toISOString(),
-    activeWeek: people.filter((person) => person.lastSeen.slice(0, 10) >= weekStart).length,
-    activeMonth: people.length,
-    people,
+    activeWeek: seenDays.filter((day) => day >= weekStart).length,
+    activeMonth: seenDays.length,
+    counts: totals,
+    people: [],
   };
 }

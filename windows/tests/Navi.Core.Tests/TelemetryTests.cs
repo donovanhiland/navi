@@ -73,7 +73,7 @@ public sealed class TelemetryTests : IDisposable
     {
         var log = new TelemetryLog(directory);
         for (var i = 0; i < 10; i++) log.Record("launch", today.AddDays(-2 * i));
-        var report = Parse(log.Report("Sam", Windows, today));
+        var report = Parse(log.Report(Windows, today));
         var days = DaysOf(report).Select(d => d.Day).ToList();
         Assert.Equal(["2026-12-03", "2026-12-05", "2026-12-07", "2026-12-09", "2026-12-11", "2026-12-13", "2026-12-15"], days);
     }
@@ -84,7 +84,7 @@ public sealed class TelemetryTests : IDisposable
         var log = new TelemetryLog(directory);
         log.Record("launch", today.AddDays(-45));
         log.Record("launch", today.AddDays(-30));
-        var days = DaysOf(Parse(log.Report(null, Windows, today))).Select(d => d.Day);
+        var days = DaysOf(Parse(log.Report(Windows, today))).Select(d => d.Day);
         Assert.Equal(["2026-11-15"], days);
     }
 
@@ -93,32 +93,16 @@ public sealed class TelemetryTests : IDisposable
     {
         var log = new TelemetryLog(directory);
         log.Record("dictation", today);
-        var report = Parse(log.Report("  Sam  ", Windows, today));
+        var report = Parse(log.Report(Windows, today));
         Assert.Equal(HistoryJson.IdString(log.InstallId), report.GetProperty("install").GetString());
         Assert.Equal(report.GetProperty("install").GetString()!.ToUpperInvariant(), report.GetProperty("install").GetString());
-        Assert.Equal("Sam", report.GetProperty("name").GetString());
         Assert.Equal("windows", report.GetProperty("platform").GetString());
         Assert.Equal("release", report.GetProperty("channel").GetString());
         Assert.Equal("0.2.12", report.GetProperty("version").GetString());
         Assert.Equal("10.0.26100", report.GetProperty("os").GetString());
         Assert.Equal(
-            ["install", "name", "platform", "channel", "version", "os", "days"],
+            ["install", "platform", "channel", "version", "os", "days"],
             report.EnumerateObject().Select(p => p.Name));
-    }
-
-    [Fact]
-    public void BlankNameIsSentAsNull()
-    {
-        var log = new TelemetryLog(directory);
-        Assert.Equal(JsonValueKind.Null, Parse(log.Report("   ", Windows, today)).GetProperty("name").ValueKind);
-        Assert.Equal(JsonValueKind.Null, Parse(log.Report(null, Windows, today)).GetProperty("name").ValueKind);
-    }
-
-    [Fact]
-    public void NameIsCutToSixtyCharacters()
-    {
-        Assert.Equal(new string('x', 60), TelemetryLog.CleanName(new string('x', 80)));
-        Assert.Equal("AB", TelemetryLog.CleanName("A\nB"));
     }
 
     [Fact]
@@ -141,8 +125,8 @@ public sealed class TelemetryTests : IDisposable
             fixture.GetProperty("channel").GetString()!,
             fixture.GetProperty("version").GetString()!,
             fixture.GetProperty("os").GetString()!);
-        var report = Parse(log.Report(fixture.GetProperty("name").GetString(), client, today));
-        foreach (var field in new[] { "install", "name", "platform", "channel", "version", "os" })
+        var report = Parse(log.Report(client, today));
+        foreach (var field in new[] { "install", "platform", "channel", "version", "os" })
         {
             Assert.Equal(fixture.GetProperty(field).GetString(), report.GetProperty(field).GetString());
         }
@@ -246,18 +230,28 @@ public sealed class TelemetryTests : IDisposable
         File.WriteAllText(Path.Combine(directory, "settings.json"), """{ "copyToClipboard": true, "talkKey": "rightCtrl" }""");
         var s = new SettingsStore(directory).Current;
         Assert.True(s.ShareUsage);
-        Assert.Null(s.UsageName);
         Assert.False(s.AskedAboutUsage);
         Assert.Equal(TalkKey.RightCtrl, s.TalkKey);
     }
 
     [Fact]
+    public void ANameFromAnOlderNaviIsDroppedOnTheNextSave()
+    {
+        Directory.CreateDirectory(directory);
+        var path = Path.Combine(directory, "settings.json");
+        File.WriteAllText(path, """{ "usageName": "Sam", "askedAboutUsage": true }""");
+        var store = new SettingsStore(directory);
+        Assert.True(store.Current.AskedAboutUsage);
+        store.Update(s => s with { ShareUsage = false });
+        Assert.DoesNotContain("Sam", File.ReadAllText(path), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void UsageSettingsAreKept()
     {
-        new SettingsStore(directory).Update(s => s with { ShareUsage = false, UsageName = "Sam", AskedAboutUsage = true });
+        new SettingsStore(directory).Update(s => s with { ShareUsage = false, AskedAboutUsage = true });
         var s = new SettingsStore(directory).Current;
         Assert.False(s.ShareUsage);
-        Assert.Equal("Sam", s.UsageName);
         Assert.True(s.AskedAboutUsage);
     }
 }

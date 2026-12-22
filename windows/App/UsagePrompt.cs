@@ -9,13 +9,12 @@ namespace Navi.App;
 public static class UsageSharing
 {
     public const string Question = "Share usage with the Navi team?";
-    public const string Detail = "Navi sends how often you use each feature, plus your Navi and Windows version. Never what you copy, capture, or say. Everyone with Navi can see this list, with the name you give here.";
+    public const string Detail = "Navi counts how often each feature is used, plus your Navi and Windows version, with no name attached. Never what you copy, capture, or say.";
 }
 
 public sealed class UsagePrompt : Window
 {
     private readonly SettingsStore store;
-    private readonly NaviTextBox name;
     private bool answered;
 
     public UsagePrompt(SettingsStore store)
@@ -31,7 +30,6 @@ public sealed class UsagePrompt : Window
         Foreground = NaviTheme.Text;
         FontFamily = NaviTheme.Font;
         FontSize = NaviTheme.FontSize;
-        name = new NaviTextBox(store.Current.UsageName, "Your name (optional)") { MaxLength = TelemetryLog.MaxNameLength, Margin = new Thickness(0, 16, 0, 0) };
         var share = new NaviButton("Share", primary: true);
         var decline = new NaviButton("Don't Share", primary: false);
         share.Click += (_, _) => Answer(true);
@@ -42,11 +40,9 @@ public sealed class UsagePrompt : Window
         var stack = new StackPanel { Margin = new Thickness(24, 20, 24, 20) };
         stack.Children.Add(new TextBlock { Text = UsageSharing.Question, FontSize = 16, FontWeight = FontWeights.Medium, TextWrapping = TextWrapping.Wrap });
         stack.Children.Add(new TextBlock { Text = UsageSharing.Detail, Foreground = NaviTheme.Dim, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 0), LineHeight = 19 });
-        stack.Children.Add(name);
         stack.Children.Add(buttons);
         Content = stack;
         SourceInitialized += (_, _) => Native.UseDarkTitleBar(new WindowInteropHelper(this).Handle);
-        Loaded += (_, _) => name.Focus();
         PreviewKeyDown += OnKey;
     }
 
@@ -68,8 +64,7 @@ public sealed class UsagePrompt : Window
     {
         if (answered) return;
         answered = true;
-        var chosen = TelemetryLog.CleanName(name.Text);
-        store.Update(x => x with { ShareUsage = share, UsageName = chosen ?? x.UsageName, AskedAboutUsage = true });
+        store.Update(x => x with { ShareUsage = share, AskedAboutUsage = true });
         Close();
     }
 }

@@ -59,8 +59,6 @@ final class SettingsModel {
     var clearHistory: @MainActor () -> Void = {}
     var checkForUpdates: @MainActor () -> Void = {}
     var usageSharing: [Toggle] = []
-    var usageName: @MainActor () -> String = { "" }
-    var setUsageName: @MainActor (String) -> Void = { _ in }
     var fetchUsage: @MainActor () async throws -> UsageSummary = { throw URLError(.cancelled) }
     var showsUsage = false
     var page: SettingsPage = .capture
@@ -127,13 +125,6 @@ final class SettingsModel {
         return !followsSystemSaveFolder()
     }
 
-    var nameBinding: Binding<String> {
-        Binding(
-            get: { [self] in _ = revision; return usageName() },
-            set: { [self] value in setUsageName(value); refresh() }
-        )
-    }
-
     func revealUsage() {
         showsUsage = true
         page = .usage
@@ -188,7 +179,7 @@ struct SettingsView: View {
                     .tag(page)
             }
             .contextMenu {
-                Button("Show Everyone's Usage", action: model.revealUsage)
+                Button("Show Usage", action: model.revealUsage)
             }
             .frame(minWidth: SettingsMetrics.sidebarWidth)
             .navigationSplitViewColumnWidth(SettingsMetrics.sidebarWidth)
@@ -432,7 +423,6 @@ private struct AboutPage: View {
             }
             Section {
                 ToggleRows(toggles: model.shown(model.usageSharing), model: model)
-                TextField("Name", text: model.nameBinding, prompt: Text("Optional"))
             } header: {
                 SectionTitle("Usage")
             }
@@ -479,11 +469,13 @@ private struct UsagePage: View {
                 }
             case let .loaded(summary):
                 Section {
-                    if summary.people.isEmpty {
-                        Text("No one has shared usage yet").foregroundStyle(.secondary)
+                    if summary.features.isEmpty {
+                        Text("No usage in the last 30 days").foregroundStyle(.secondary)
                     }
-                    ForEach(Array(summary.people.enumerated()), id: \.offset) { _, person in
-                        UsageRow(person: person)
+                    ForEach(summary.features) { feature in
+                        LabeledContent(feature.title) {
+                            Text(feature.count, format: .number).monospacedDigit()
+                        }
                     }
                 } header: {
                     HStack {
@@ -492,6 +484,8 @@ private struct UsagePage: View {
                         Button("Refresh") { Task { await refresh() } }
                             .controlSize(.small)
                     }
+                } footer: {
+                    Text("Totals for everyone over the last 30 days").foregroundStyle(.secondary)
                 }
             }
         }
@@ -505,23 +499,6 @@ private struct UsagePage: View {
             load = .loaded(try await model.fetchUsage())
         } catch {
             load = .failed
-        }
-    }
-}
-
-private struct UsageRow: View {
-    let person: UsageSummary.Person
-
-    var body: some View {
-        LabeledContent {
-            VStack(alignment: .trailing, spacing: 2) {
-                Text(person.lastSeenText())
-                Text("\(person.activeDays) of 30 days").foregroundStyle(.secondary)
-            }
-            .font(.callout)
-        } label: {
-            Text(person.displayName)
-            Text("\(person.platformTitle) \(person.version) · \(person.topFeatures)")
         }
     }
 }

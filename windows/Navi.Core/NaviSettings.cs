@@ -30,7 +30,6 @@ public sealed record NaviSettings
     public bool RecordComputerAudio { get; init; } = true;
     public bool RecordShowClicks { get; init; }
     public bool ShareUsage { get; init; } = true;
-    public string? UsageName { get; init; }
     public bool AskedAboutUsage { get; init; }
 }
 

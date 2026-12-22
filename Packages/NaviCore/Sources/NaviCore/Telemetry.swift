@@ -10,7 +10,7 @@ public final class Telemetry {
 
     private enum Key {
         static let sharing = "usage.share"
-        static let name = "usage.name"
+        static let retiredName = "usage.name"
         static let asked = "usage.asked"
     }
 
@@ -33,6 +33,7 @@ public final class Telemetry {
         self.fileURL = directory.appending(path: "telemetry.json")
         self.session = session
         self.endpoint = endpoint
+        defaults.removeObject(forKey: Key.retiredName)
         if let data = try? Data(contentsOf: fileURL), let saved = try? JSONDecoder().decode(UsageLog.self, from: data) {
             log = saved
         } else {
@@ -61,17 +62,6 @@ public final class Telemetry {
                 loop = nil
                 if hasAsked { forget() }
             }
-        }
-    }
-
-    public var name: String {
-        get { defaults.string(forKey: Key.name) ?? "" }
-        set {
-            let value = String(newValue.prefix(UsageLog.maxName))
-            guard value != name else { return }
-            defaults.set(value, forKey: Key.name)
-            log.dirty = true
-            scheduleSave()
         }
     }
 
@@ -125,7 +115,7 @@ public final class Telemetry {
         let os = system.patchVersion == 0
             ? "\(system.majorVersion).\(system.minorVersion)"
             : "\(system.majorVersion).\(system.minorVersion).\(system.patchVersion)"
-        return UsageIdentity(name: name, platform: "mac", channel: channel, version: version, os: os)
+        return UsageIdentity(platform: "mac", channel: channel, version: version, os: os)
     }
 
     private func startLoop(after delay: Duration) {

@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net.Http;
 using System.Text.Json;
 using System.Windows;
@@ -10,9 +11,6 @@ namespace Navi.App;
 
 public sealed class UsageWindow : Window
 {
-    private static readonly string[] Headers = ["Name", "Platform", "Version", "Last seen", "Active days", "Top features"];
-    private static readonly double[] Widths = [130, 80, 100, 90, 90, 0];
-
     private readonly TextBlock headline = new() { Foreground = NaviTheme.Dim, VerticalAlignment = VerticalAlignment.Center };
     private readonly StackPanel table = new();
     private readonly NaviButton refresh = new("Refresh", primary: false);
@@ -22,9 +20,9 @@ public sealed class UsageWindow : Window
     public UsageWindow()
     {
         Title = "Navi Usage";
-        Width = 820;
+        Width = 460;
         Height = 480;
-        MinWidth = 600;
+        MinWidth = 360;
         MinHeight = 300;
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
         Background = NaviTheme.WindowBackground;
@@ -94,11 +92,11 @@ public sealed class UsageWindow : Window
             var summary = await Telemetry.FetchUsageAsync(CancellationToken.None).ConfigureAwait(true);
             if (closed || mine != generation) return;
             headline.Text = UsageText.Headline(summary);
-            ShowPeople(summary);
+            ShowFeatures(summary);
         }
         catch (Exception error) when (error is HttpRequestException or JsonException or OperationCanceledException)
         {
-            ErrorLog.Write($"Usage list failed: {error.Message}");
+            ErrorLog.Write($"Usage totals failed: {error.Message}");
             if (closed || mine != generation) return;
             headline.Text = string.Empty;
             ShowMessage("Couldn't load usage. Check your connection.");
@@ -119,58 +117,29 @@ public sealed class UsageWindow : Window
         table.Children.Add(new TextBlock { Text = text, Foreground = NaviTheme.Dim, Margin = new Thickness(14, 16, 14, 16), TextWrapping = TextWrapping.Wrap });
     }
 
-    private void ShowPeople(UsageSummary summary)
+    private void ShowFeatures(UsageSummary summary)
     {
-        table.Children.Clear();
-        table.Children.Add(Line(Headers, header: true));
-        if (summary.People.Count == 0)
+        if (summary.Features.Count == 0)
         {
-            table.Children.Add(new TextBlock { Text = "Nobody has shared usage in the last 30 days.", Foreground = NaviTheme.Dim, Margin = new Thickness(14, 12, 14, 14) });
+            ShowMessage("No usage in the last 30 days");
             return;
         }
-        var now = DateTimeOffset.Now;
-        foreach (var person in summary.People)
+        table.Children.Clear();
+        foreach (var feature in summary.Features)
         {
-            table.Children.Add(new Border { Height = 1, Background = NaviTheme.Divider, Margin = new Thickness(12, 0, 12, 0) });
-            table.Children.Add(Line(
-            [
-                UsageText.DisplayName(person.Name),
-                UsageText.Platform(person.Platform),
-                UsageText.Version(person),
-                UsageText.LastSeen(person.LastSeen, now, TimeZoneInfo.Local),
-                UsageText.ActiveDays(person.ActiveDays),
-                UsageText.TopFeatures(person.Counts),
-            ], header: false));
+            if (table.Children.Count > 0) table.Children.Add(new Border { Height = 1, Background = NaviTheme.Divider, Margin = new Thickness(12, 0, 12, 0) });
+            table.Children.Add(Line(UsageText.FeatureLabel(feature.Event), feature.Count.ToString("N0", CultureInfo.CurrentCulture)));
         }
+        table.Children.Add(new TextBlock { Text = "Totals for everyone over the last 30 days", Foreground = NaviTheme.Dim, FontSize = NaviTheme.SmallFontSize, Margin = new Thickness(14, 10, 14, 12) });
     }
 
-    private static Grid Line(string[] cells, bool header)
+    private static DockPanel Line(string title, string count)
     {
-        var grid = new Grid { Margin = new Thickness(14, header ? 10 : 8, 14, header ? 6 : 8) };
-        for (var i = 0; i < cells.Length; i++)
-        {
-            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = Widths[i] > 0 ? new GridLength(Widths[i]) : new GridLength(1, GridUnitType.Star) });
-            var cell = new TextBlock
-            {
-                Text = cells[i],
-                TextTrimming = TextTrimming.CharacterEllipsis,
-                Margin = new Thickness(0, 0, 10, 0),
-                VerticalAlignment = VerticalAlignment.Center,
-                ToolTip = header ? null : cells[i],
-            };
-            if (header)
-            {
-                cell.Foreground = NaviTheme.SectionTitle;
-                cell.FontSize = NaviTheme.SmallFontSize;
-                cell.FontWeight = FontWeights.SemiBold;
-            }
-            else if (i > 0)
-            {
-                cell.Foreground = i == cells.Length - 1 ? NaviTheme.Text : NaviTheme.Dim;
-            }
-            Grid.SetColumn(cell, i);
-            grid.Children.Add(cell);
-        }
-        return grid;
+        var line = new DockPanel { Margin = new Thickness(14, 8, 14, 8) };
+        var number = new TextBlock { Text = count, Foreground = NaviTheme.Dim };
+        DockPanel.SetDock(number, Dock.Right);
+        line.Children.Add(number);
+        line.Children.Add(new TextBlock { Text = title });
+        return line;
     }
 }

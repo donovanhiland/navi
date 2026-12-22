@@ -1,19 +1,19 @@
 # Usage sharing
 
-Navi can tell the team who uses it and how much. Each install counts how often each feature runs,
-keeps the counts on the device, and sends them once an hour (at most) to a small Cloudflare Worker
-(`telemetry/`). Everyone with Navi can see the list: ⌥ in the Navi menu turns Settings… into
-Usage… on the Mac, and a right-click on Settings in the Windows tray menu opens it.
+Navi can tell the team how much each feature is used, not who uses it. Each install counts how
+often each feature runs, keeps the counts on the device, and sends them once an hour (at most) to a
+small Cloudflare Worker (`telemetry/`). Navi shows only totals for everyone together: ⌥ in the Navi
+menu turns Settings… into Usage… on the Mac, and a right-click on Settings in the Windows tray menu
+opens them.
 
 ## What is sent
 
-Only counts and versions. Never clipboard text, images, recordings, dictated words, file names,
+Only counts and versions. Never a name, clipboard text, images, recordings, dictated words, file names,
 app names, or paths.
 
 | Field | Example | Notes |
 |---|---|---|
-| `install` | `6F1C…` | A random UUID made on first launch. Never shown to anyone. |
-| `name` | `Alex` | What the user typed in the first-launch prompt or Settings. Optional, up to 60 characters. Shown to every Navi user. |
+| `install` | `6F1C…` | A random UUID made on first launch, tied to nothing else. It stops double counting and lets turning sharing off delete the data. Never shown to anyone. |
 | `platform` | `mac` | `mac` or `windows` |
 | `channel` | `release` | `release` or `dev` (Navi Dev) |
 | `version` | `0.2.12` | Navi's version |
@@ -41,16 +41,22 @@ add new ones; the server takes any name that fits.
 
 ## Turning it off
 
-The first launch asks (on by default, with an optional name). Settings, About has "Share Usage"
-and the name. Turning it off stops sending and asks the server to delete that install's data
+The first launch asks. Settings, About has "Share Usage". Turning it off stops sending and asks the server to delete that install's data
 (`POST /v1/forget`).
 
 ## Endpoints
 
-- `POST /v1/report`: the report above. 204 on success, 400 for a bad report.
+- `POST /v1/report`: the report above. 204 on success, 400 for a bad report. Older versions
+  also send a `name`; the server drops it.
 - `POST /v1/forget`: `{ "install": "<uuid>" }`. Deletes the install and its counts.
-- `GET /v1/usage`: everyone's last 30 days, newest first, without install IDs:
-  `{ "generatedAt", "activeWeek", "activeMonth", "people": [{ "name", "platform", "channel",
-  "version", "os", "firstSeen", "lastSeen", "activeDays", "counts" }] }`.
+- `GET /v1/usage`: the last 30 days, added up across all installs:
+  `{ "generatedAt", "activeWeek", "activeMonth", "counts": { "screenshot": 40 }, "people": [] }`.
+  `activeWeek` and `activeMonth` are how many installs were active. `people` is always empty; older
+  Mac versions need the field.
+
+- `GET /`: the public stats page: all-time total, active people, daily charts, most used features,
+  and high scores. High scores are the best day for everyone together, never one person's.
+- `GET /v1/stats`: the numbers behind that page. Only the capture events above are counted; `launch`
+  and unknown event names are left out.
 
 `shared-fixtures/telemetry/report.json` is a report both apps' tests and the Worker's tests read.

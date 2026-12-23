@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 import Testing
 @testable import NaviCore
@@ -153,6 +154,67 @@ final class InboxTests {
         let again = try #require(inbox.add(fileData: Data([1, 2, 3]), fileExtension: "png", kind: .image, now: start + 1))
         #expect(again.id == first.id)
         #expect(inbox.items.count == 1)
+    }
+
+    private func recording(_ bytes: Data) throws -> URL {
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let url = directory.appending(path: "take-\(UUID().uuidString).mp4")
+        try bytes.write(to: url)
+        return url
+    }
+
+    @Test func addingAFileCopiesItAndHashesItLater() async throws {
+        let inbox = make(directory: directory)
+        let bytes = Data((0 ..< 5_000_000).map { UInt8(truncatingIfNeeded: $0 &* 31) })
+        let source = try recording(bytes)
+        let item = try #require(await inbox.add(fileAt: source, fileExtension: "mp4", kind: .recording, sourceApp: "Navi", now: start))
+        #expect(inbox.items.map(\.id) == [item.id])
+        #expect(inbox.fileData(for: item.id) == bytes)
+        #expect(FileManager.default.fileExists(atPath: source.path))
+
+        for _ in 0 ..< 500 where inbox.items[0].contentHash.isEmpty { try await Task.sleep(for: .milliseconds(10)) }
+        let expected = SHA256.hash(data: bytes).map { String(format: "%02x", $0) }.joined()
+        #expect(inbox.items[0].contentHash == expected)
+        inbox.flush()
+        #expect(try diskItems().map(\.contentHash) == [expected])
+    }
+
+    @Test func addingAMissingFileAddsNothing() async {
+        let inbox = make(directory: directory)
+        let missing = directory.appending(path: "gone.mp4")
+        #expect(await inbox.add(fileAt: missing, fileExtension: "mp4", kind: .recording) == nil)
+        #expect(inbox.items.isEmpty)
+    }
+
+    @Test func updatingFromAFileReplacesTheBytesAndTheHash() async throws {
+        let inbox = make(directory: directory)
+        let first = try recording(Data("long take".utf8))
+        let second = try recording(Data("trimmed".utf8))
+        let item = try #require(await inbox.add(fileAt: first, fileExtension: "mp4", kind: .recording))
+        #expect(await inbox.updateFile(item.id, fileAt: second))
+        #expect(inbox.fileData(for: item.id) == Data("trimmed".utf8))
+        try await Task.sleep(for: .milliseconds(50))
+        #expect(inbox.items[0].contentHash == SHA256.hash(data: Data("trimmed".utf8)).map { String(format: "%02x", $0) }.joined())
+    }
+
+    @Test func aClipboardCopyIsOnDiskAfterSettleAndGoneAfterRemove() throws {
+        let inbox = make(directory: directory)
+        let item = try #require(inbox.add(text: "bold"))
+        let url = inbox.pasteboardURL(for: item.id)
+        inbox.savePasteboard(for: item.id) {
+            Thread.sleep(forTimeInterval: 0.05)
+            return Data("rich".utf8)
+        }
+        inbox.settlePasteboard(for: item.id)
+        #expect(try Data(contentsOf: url) == Data("rich".utf8))
+
+        inbox.savePasteboard(for: item.id) {
+            Thread.sleep(forTimeInterval: 0.05)
+            return Data("late".utf8)
+        }
+        inbox.remove(item.id)
+        inbox.flush()
+        #expect(!FileManager.default.fileExists(atPath: url.path))
     }
 
     private func diskItems() throws -> [CaptureItem] {

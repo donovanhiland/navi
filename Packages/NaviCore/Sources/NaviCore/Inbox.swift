@@ -16,6 +16,7 @@ public final class Inbox {
     @ObservationIgnored public var onAdd: (@MainActor (CaptureKind) -> Void)?
 
     @ObservationIgnored private let writer: HistoryWriter
+    @ObservationIgnored private let pasteboards = PasteboardFiles()
     @ObservationIgnored private var doomedFiles: [URL] = []
     @ObservationIgnored private var pendingHashes: Set<UUID> = []
     @ObservationIgnored private var imageCachesChecked: Set<UUID> = []
@@ -46,6 +47,7 @@ public final class Inbox {
 
     public func flush() {
         resolvePendingHashes()
+        pasteboards.flush()
         writer.flush()
     }
 
@@ -108,8 +110,9 @@ public final class Inbox {
             guard let index = index(of: id), let text = items[index].text else { continue }
             items[index].contentHash = Self.hash(text)
         }
-        if !pendingHashes.isEmpty { save() }
-        pendingHashes = []
+        let files = pendingHashes.filter { id in items.contains { $0.id == id && $0.text == nil } }
+        if pendingHashes.count > files.count { save() }
+        pendingHashes = files
     }
 
     @discardableResult
@@ -152,6 +155,52 @@ public final class Inbox {
     }
 
     @discardableResult
+    public func add(
+        fileAt source: URL, fileExtension: String, kind: CaptureKind,
+        sourceApp: String? = nil, sourceBundleID: String? = nil, now: Date = .now
+    ) async -> CaptureItem? {
+        let id = UUID()
+        let name = "\(id.uuidString).\(fileExtension)"
+        let url = filesDirectory.appending(path: name)
+        do {
+            try await FileStaging.copy(source, to: url)
+        } catch {
+            logger.error("Could not copy capture file: \(error.localizedDescription)")
+            return nil
+        }
+        let item = CaptureItem(
+            id: id, kind: kind, createdAt: now, lastUsedAt: now, copyCount: 1, pinned: false,
+            text: nil, fileName: name, sourceApp: sourceApp, sourceBundleID: sourceBundleID, contentHash: ""
+        )
+        pendingHashes.insert(id)
+        insert(item)
+        ensureImageCaches(for: item)
+        Task(priority: .utility) { [weak self] in
+            guard let hash = try? await FileStaging.hash(url) else { return }
+            self?.finishHash(id, hash)
+        }
+        return item
+    }
+
+    @discardableResult
+    public func updateFile(_ id: UUID, fileAt source: URL) async -> Bool {
+        guard let index = index(of: id), let url = fileURL(for: items[index]) else { return false }
+        do {
+            try await FileStaging.copy(source, to: url)
+        } catch {
+            logger.error("Could not update capture file: \(error.localizedDescription)")
+            return false
+        }
+        let hash = try? await FileStaging.hash(source)
+        guard let index = self.index(of: id) else {
+            try? FileManager.default.removeItem(at: url)
+            return false
+        }
+        fileChanged(at: index, hash: hash ?? "")
+        return true
+    }
+
+    @discardableResult
     public func updateFile(_ id: UUID, data: Data) -> Bool {
         guard let index = index(of: id),
               let url = fileURL(for: items[index])
@@ -162,14 +211,21 @@ public final class Inbox {
             logger.error("Could not update capture file: \(error.localizedDescription)")
             return false
         }
-        items[index].contentHash = Self.hash(data)
+        fileChanged(at: index, hash: Self.hash(data))
+        return true
+    }
+
+    private func fileChanged(at index: Int, hash: String) {
+        let id = items[index].id
+        pendingHashes.remove(id)
+        items[index].contentHash = hash
+        pasteboards.settle(id)
         try? FileManager.default.removeItem(at: rowThumbnailURL(for: id))
         try? FileManager.default.removeItem(at: cardImageURL(for: id))
         try? FileManager.default.removeItem(at: pasteboardURL(for: id))
         imageCachesChecked.remove(id)
         save()
         ensureImageCaches(for: items[index])
-        return true
     }
 
     public func touch(_ id: UUID, now: Date = .now) {
@@ -243,6 +299,14 @@ public final class Inbox {
 
     public func pasteboardURL(for id: UUID) -> URL {
         filesDirectory.appending(path: "\(id.uuidString).pasteboard")
+    }
+
+    public func savePasteboard(for id: UUID, encode: @escaping @Sendable () throws -> Data) {
+        pasteboards.save(id, to: pasteboardURL(for: id), encode: encode)
+    }
+
+    public func settlePasteboard(for id: UUID) {
+        pasteboards.settle(id)
     }
 
     public func markupURL(for id: UUID) -> URL {
@@ -385,6 +449,7 @@ public final class Inbox {
     private func discard(_ item: CaptureItem) {
         searchCache.remove(item.id)
         pendingHashes.remove(item.id)
+        pasteboards.settle(item.id)
         doomedFiles.append(markupURL(for: item.id))
         doomedFiles.append(previewURL(for: item.id))
         doomedFiles.append(pasteboardURL(for: item.id))

@@ -21,6 +21,7 @@ enum Paster {
 
     static func write(_ item: CaptureItem, inbox: Inbox, to pasteboard: NSPasteboard) -> Int {
         pasteboard.clearContents()
+        inbox.settlePasteboard(for: item.id)
         if let saved = ClipboardSnapshot.load(inbox.pasteboardURL(for: item.id)) {
             ClipboardSnapshot.write(saved, to: pasteboard)
         } else if item.kind == .file, let text = item.text {

@@ -186,13 +186,14 @@ private final class BufferStore: @unchecked Sendable {
 struct ParakeetEngine: SpeechEngine {
     func transcribe(audio: AsyncStream<AudioChunk>, onPartial: PartialHandler?) async throws -> String {
         let store = BufferStore()
+        let reel = SampleReel()
         let preview = onPartial.map { onPartial in
-            Task.detached(priority: .userInitiated) { await Self.runPreviews(of: { store.all }, onPartial: onPartial) }
+            Task.detached(priority: .userInitiated) { await Self.runPreviews(of: { store.all }, reel: reel, onPartial: onPartial) }
         }
         for await chunk in audio { store.append(chunk.buffer) }
         preview?.cancel()
         try Task.checkCancellation()
-        let samples = try Self.samples(of: store.all)
+        let samples = try reel.samples(of: store.all)
         guard samples.count > 1600 else { return "" }
         return Self.repairingSeams(try await ParakeetModel.shared.transcribe(samples), samples: samples.count)
     }
@@ -201,8 +202,9 @@ struct ParakeetEngine: SpeechEngine {
         samples > ASRConstants.maxModelSamples ? SeamRepair.collapsingRepeats(text) : text
     }
 
-    static func runPreviews(of buffers: @Sendable () -> [AVAudioPCMBuffer], onPartial: PartialHandler) async {
-        let converter = AudioConverter()
+    static func runPreviews(
+        of buffers: @Sendable () -> [AVAudioPCMBuffer], reel: SampleReel, onPartial: PartialHandler
+    ) async {
         var lastCount = 0
         var previous = ""
         var next = ContinuousClock.now
@@ -213,11 +215,10 @@ struct ParakeetEngine: SpeechEngine {
             let buffers = buffers()
             guard buffers.count != lastCount, !buffers.isEmpty else { continue }
             lastCount = buffers.count
-            let (start, clipped) = LiveText.tailStart(
-                durations: buffers.map { Double($0.frameLength) / $0.format.sampleRate },
-                window: LiveText.previewWindow
-            )
-            guard let samples = try? samples(of: Array(buffers[start...]), converter: converter),
+            let durations = buffers.map { Double($0.frameLength) / $0.format.sampleRate }
+            let (start, clipped) = LiveText.tailStart(durations: durations, window: LiveText.previewWindow)
+            let shownSamples = Int(durations[start...].reduce(0, +) * Double(SampleReel.outputRate))
+            guard let samples = (try? reel.samples(of: buffers)).map({ Array($0.suffix(shownSamples)) }),
                   Double(samples.count) >= LiveText.minimumAudio * 16000,
                   let text = await ParakeetModel.shared.preview(samples),
                   !Task.isCancelled

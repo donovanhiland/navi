@@ -20,6 +20,7 @@ final class LiveDictation: Sendable {
     }
 
     private let state = OSAllocatedUnfairLock(initialState: State())
+    private let reel = SampleReel()
     private let cleaner: SentenceCleaner
     private let onPartial: PartialHandler?
 
@@ -32,8 +33,10 @@ final class LiveDictation: Sendable {
         let passes = Task.detached(priority: .userInitiated) { [self] in await runPasses() }
         defer { passes.cancel() }
         let preview = onPartial.map { onPartial in
-            Task.detached(priority: .userInitiated) { [state] in
-                await ParakeetEngine.runPreviews(of: { state.withLockUnchecked { $0.buffers } }, onPartial: onPartial)
+            Task.detached(priority: .userInitiated) { [state, reel] in
+                await ParakeetEngine.runPreviews(
+                    of: { state.withLockUnchecked { $0.buffers } }, reel: reel, onPartial: onPartial
+                )
             }
         }
         defer { preview?.cancel() }
@@ -59,7 +62,7 @@ final class LiveDictation: Sendable {
             sentences += rest.sentences
             reused = true
         } else {
-            let samples = try ParakeetEngine.samples(of: snapshot.buffers)
+            let samples = try reel.samples(of: snapshot.buffers)
             guard samples.count > 1600 else { return "" }
             if samples.count - snapshot.cut > 1600 {
                 let tail = Array(samples[min(snapshot.cut, samples.count)...])
@@ -97,7 +100,7 @@ final class LiveDictation: Sendable {
 
     private func pass(over buffers: [AVAudioPCMBuffer], seconds: Double, cut: Int, endsQuiet: Bool) async throws {
         let start = ContinuousClock.now
-        let samples = try ParakeetEngine.samples(of: buffers)
+        let samples = try reel.samples(of: buffers)
         guard samples.count - cut > 1600 else { return }
         let (text, tokens) = try await ParakeetModel.shared.transcribeWithTimes(Array(samples[cut...]))
         let repair = { ParakeetEngine.repairingSeams($0, samples: samples.count - cut) }

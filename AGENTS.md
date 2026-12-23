@@ -230,7 +230,7 @@ video editor.
   (`navi-ios://start`, responder-chain `openURL`); the user swipes back. The
   app reuses the Mac's speech and cleanup files (`TextCleanup`, `TextCleaner`,
   `Sentences`, `SpeechEngine`, `ParakeetEngine`, and what they use: `Vocabulary`, `VocabularyBooster`,
-  `VocabularyJudge`, `SystemDictionary`, `WordLearner`, `SeamRepair`, `LiveText`,
+  `VocabularyJudge`, `SystemDictionary`, `WordLearner`, `SeamRepair`, `SampleReel`, `LiveText`,
   `DurationMilliseconds`) straight from
   `Packages/NaviDictation`, so keep those free of AppKit (or behind `#if canImport(AppKit)`). A new file those use
   must be added to `iOS/project.yml` too, or the iPhone build breaks.

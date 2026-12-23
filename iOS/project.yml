@@ -50,9 +50,25 @@ targets:
         group: Dictation
       - path: ../Packages/NaviDictation/Sources/NaviDictation/SeamRepair.swift
         group: Dictation
+      - path: ../Packages/NaviDictation/Sources/NaviDictation/SampleReel.swift
+        group: Dictation
       - path: ../Packages/NaviDictation/Sources/NaviDictation/LiveText.swift
         group: Dictation
       - path: ../Packages/NaviDictation/Sources/NaviDictation/DurationMilliseconds.swift
+        group: Dictation
+      - path: ../Packages/NaviDictation/Sources/NaviDictation/Formatting/DictationFormatter.swift
+        group: Dictation
+      - path: ../Packages/NaviDictation/Sources/NaviDictation/Formatting/SpokenDomains.swift
+        group: Dictation
+      - path: ../Packages/NaviDictation/Sources/NaviDictation/Formatting/SpokenLists.swift
+        group: Dictation
+      - path: ../Packages/NaviDictation/Sources/NaviDictation/Formatting/SpokenNumbers.swift
+        group: Dictation
+      - path: ../Packages/NaviDictation/Sources/NaviDictation/Formatting/SpokenPunctuation.swift
+        group: Dictation
+      - path: ../Packages/NaviDictation/Sources/NaviDictation/Formatting/SpokenPunctuationTable.swift
+        group: Dictation
+      - path: ../Packages/NaviDictation/Sources/NaviDictation/Formatting/SpokenSymbols.swift
         group: Dictation
     dependencies:
       - package: NaviPad

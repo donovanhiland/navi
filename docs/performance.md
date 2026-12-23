@@ -25,6 +25,24 @@ Goal: every area of Navi is at least 2× faster than `main` at `ce7cc78`. Each n
 
 Not at 2×: warm OCR (about 75 ms, all inside Vision), scroll frame registration (about 7.5 ms, Vision), audio mixdown of short clips (about 12 ms of fixed AVFoundation cost), and recording stop (about 8 ms, `finishWriting`).
 
+### Dictation and files, December 2026
+
+Apple M4 Pro, macOS 26.5.2, release build, `main` at `f31ae89` against the change. Dictation is one real-time run per clip of 48 kHz speech that ends on the last word, with other work running on the Mac.
+
+| What is timed | Before | After | Less time |
+|---|---:|---:|---:|
+| End of speech to text, 2.4 s clip | 118 ms | 50 ms | 58% |
+| End of speech to text, 10.5 s clip | 526 ms | 79 ms | 85% |
+| End of speech to text, 30.4 s clip | 608 ms | 49 ms | 92% |
+| End of speech to text, 65.5 s clip | 396 ms | 83 ms | 79% |
+| CPU time of the whole latency bench | 37.2 s | 14.8 s | 60% |
+| 400 MB recording to history (`InboxFileBench`) | 2300 ms, main thread | 2.4 ms | 99% |
+
+- **Dictation** (`SampleReel`): the 48 kHz to 16 kHz conversion costs about 6 ms per second of audio. Every pass, every live-words read and the release converted from the start or the last 10 s. Now settled audio is converted once, and only the newest audio plus 0.25 s of context is converted again. It starts on a frame that lines up with a 16 kHz sample, so the result matches a full conversion (`reelMatchesFullConversion`).
+- **Recordings** (`Inbox.add(fileAt:)`): the file is copied off the main thread (an instant clone on APFS) and hashed in the background, not read into memory, hashed and written on the main thread.
+- **Clipboard copies** (`PasteboardFiles`): the full copy is encoded and written in the background. Paste, delete and quit wait for a write that is still running.
+- **Markup Done and Background Apply**: the PNG is encoded off the main thread.
+
 ### Capture and markup benchmarks
 
 ```sh

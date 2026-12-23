@@ -15,9 +15,8 @@ enum ClipboardSnapshot {
         return items.isEmpty || total > maxBytes ? nil : items
     }
 
-    static func save(_ items: [[String: Data]], to url: URL) {
-        try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try? PropertyListSerialization.data(fromPropertyList: items, format: .binary, options: 0).write(to: url, options: .atomic)
+    static func encode(_ items: [[String: Data]]) throws -> Data {
+        try PropertyListSerialization.data(fromPropertyList: items, format: .binary, options: 0)
     }
 
     static func load(_ url: URL) -> [[String: Data]]? {

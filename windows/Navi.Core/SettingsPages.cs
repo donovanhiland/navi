@@ -4,6 +4,7 @@ public enum SettingsPage
 {
     Capture,
     TalkToType,
+    Vocabulary,
     History,
     General,
     Permissions,
@@ -16,6 +17,7 @@ public static class SettingsPages
     [
         SettingsPage.Capture,
         SettingsPage.TalkToType,
+        SettingsPage.Vocabulary,
         SettingsPage.History,
         SettingsPage.General,
         SettingsPage.Permissions,
@@ -26,6 +28,7 @@ public static class SettingsPages
     {
         SettingsPage.Capture => "Capture",
         SettingsPage.TalkToType => "Talk to Type",
+        SettingsPage.Vocabulary => "Vocabulary",
         SettingsPage.History => "History",
         SettingsPage.General => "General",
         SettingsPage.Permissions => "Permissions",

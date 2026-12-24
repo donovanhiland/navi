@@ -80,6 +80,13 @@ struct VocabularyTests {
         #expect(removed.forgotten.isEmpty)
     }
 
+    @Test("removing an added word that is also in the history keeps it from coming back as a learned one")
+    func removeAddedAndSeen() {
+        let seen = Vocabulary.empty.adding("Parakeet").learning([.init(text: "Parakeet", count: 3)], now: day)
+        let removed = seen.removing(seen.terms[0].id)
+        #expect(removed.learning([.init(text: "Parakeet", count: 3)], now: day).terms.isEmpty)
+    }
+
     @Test("the engine gets added words first, then the most seen learned words, at most 64")
     func boostOrder() {
         let sightings = (0 ..< 100).map { WordLearner.Sighting(text: "Word\(String(format: "%03d", $0))", count: $0 + 2) }

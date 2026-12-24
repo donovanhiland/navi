@@ -85,6 +85,22 @@ struct VocabularyJudgeTests {
         #expect(VocabularyJudge.replacement(for: "superbase's,", term: "Supabase") == "Supabase's,")
     }
 
+    @Test("a plural stays a plural")
+    func plurals() {
+        #expect(VocabularyJudge.replacement(for: "superbases.", term: "Supabase") == "Supabases.")
+        #expect(VocabularyJudge.replacement(for: "supabases", term: "Supabase") == "Supabases")
+        #expect(VocabularyJudge.replacement(for: "kubernetis", term: "Kubernetes") == "Kubernetes")
+        #expect(VocabularyJudge.replacement(for: "nucbocks", term: "NucBox") == "NucBox")
+        #expect(VocabularyJudge.replacement(for: "figmus", term: "Figma") == "Figma")
+    }
+
+    @Test("a sounds-like spelling counts only when it is what was heard")
+    func soundsLikeIsExact() {
+        #expect(VocabularyJudge.saysExactly("Cloud code.", "cloud code"))
+        #expect(!VocabularyJudge.saysExactly("clown", "cloud"))
+        #expect(!VocabularyJudge.saysExactly("cloud", nil))
+    }
+
     @Test("a phrase needs a closer match than one word, so a neighbor is not swallowed")
     func phrases() {
         #expect(!allows(swap("use superbase", "Supabase", learned: false, similarity: 0.58, lead: 2)))

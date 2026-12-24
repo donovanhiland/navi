@@ -75,6 +75,12 @@ struct WordLearnerTests {
         #expect(WordLearner.candidates(in: text) == [])
     }
 
+    @Test("a long text is not cut in the middle of a word")
+    func longText() {
+        let text = "x" + String(repeating: " abcd", count: 3998) + " Quillmark"
+        #expect(WordLearner.candidates(in: text).isEmpty)
+    }
+
     @Test("typos of real words are dropped, but product spellings stay")
     func typos() {
         let texts = ["the Desription of NucBox", "a Desription for NucBox"]

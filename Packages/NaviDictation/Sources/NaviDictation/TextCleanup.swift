@@ -44,6 +44,11 @@ public enum TextCleanup {
         var capitalizeNext = true
         let characters = Array(text)
         for (index, character) in characters.enumerated() {
+            if capitalizeNext, startsMixedCaseName(characters[index...]) {
+                result.append(character)
+                capitalizeNext = false
+                continue
+            }
             if capitalizeNext, character.isLetter {
                 result.append(contentsOf: character.uppercased())
                 capitalizeNext = false
@@ -59,6 +64,11 @@ public enum TextCleanup {
             }
         }
         return result
+    }
+
+    private static func startsMixedCaseName(_ rest: ArraySlice<Character>) -> Bool {
+        guard rest.first?.isLowercase == true else { return false }
+        return rest.prefix(while: \.isLetter).contains(where: \.isUppercase)
     }
 
     static func addFinalPeriod(to text: String) -> String {

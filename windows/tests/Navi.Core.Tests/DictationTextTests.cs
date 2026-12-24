@@ -10,6 +10,7 @@ public class DictationTextTests
     [InlineData("Um, ship it on Friday.", "Ship it on Friday.")]
     [InlineData("the umbrella and the hummus", "The umbrella and the hummus")]
     [InlineData("uh", "")]
+    [InlineData("iPhone sales are up.", "iPhone sales are up.")]
     public void Removes_fillers_and_tidies(string raw, string clean) =>
         Assert.Equal(clean, DictationText.Clean(raw));
 

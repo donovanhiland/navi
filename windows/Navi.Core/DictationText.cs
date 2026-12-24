@@ -14,7 +14,7 @@ public static partial class DictationText
         text = text.Trim(' ', ',');
         if (text.Length == 0) return "";
         var builder = new StringBuilder(text);
-        builder[0] = char.ToUpperInvariant(builder[0]);
+        if (!text.TakeWhile(char.IsLetter).Any(char.IsUpper)) builder[0] = char.ToUpperInvariant(builder[0]);
         return builder.ToString();
     }
 

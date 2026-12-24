@@ -25,6 +25,7 @@ public sealed record NaviSettings
     public bool FormatSpokenLists { get; init; } = true;
     public bool SpokenPunctuation { get; init; } = true;
     public bool KeepMicrophoneReady { get; init; }
+    public bool WriteNumbersAsDigits { get; init; } = true;
     public bool LearnWordsFromClipboard { get; init; } = true;
     public bool BetterCleanup { get; init; }
     public bool StartWithWindows { get; init; } = true;

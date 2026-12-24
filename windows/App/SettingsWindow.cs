@@ -212,6 +212,7 @@ public sealed class SettingsWindow : Window
         Group("Options",
             Toggle("Tap Key to Start and Stop", "One tap locks; the next press types", s.TapToStartAndStop, x => x with { TapToStartAndStop = !x.TapToStartAndStop }),
             Toggle("Show Words While Talking", "Live words in the pill", s.ShowWordsWhileTalking, x => x with { ShowWordsWhileTalking = !x.ShowWordsWhileTalking }),
+            Toggle("Write Numbers as Digits", "Twenty five dollars becomes $25; one idea stays one", s.WriteNumbersAsDigits, x => x with { WriteNumbersAsDigits = !x.WriteNumbersAsDigits }),
             Toggle("Format Spoken Lists", "First, second or bullet make list lines; new line breaks", s.FormatSpokenLists, x => x with { FormatSpokenLists = !x.FormatSpokenLists }),
             Toggle("Spoken Punctuation", "Comma, period, question mark, and dot com become marks", s.SpokenPunctuation, x => x with { SpokenPunctuation = !x.SpokenPunctuation }),
             Toggle("Keep Microphone Ready", "Faster start; the microphone stays on", s.KeepMicrophoneReady, x => x with { KeepMicrophoneReady = !x.KeepMicrophoneReady }),

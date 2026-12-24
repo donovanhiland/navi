@@ -4,11 +4,13 @@ namespace Navi.Core;
 
 public sealed record DictationFormatting
 {
+    public bool Numbers { get; init; } = true;
     public bool Lists { get; init; } = true;
     public bool Punctuation { get; init; } = true;
+    public IReadOnlyList<string> ProtectedTerms { get; init; } = [];
 
     public static DictationFormatting All { get; } = new();
-    public static DictationFormatting Off { get; } = new() { Lists = false, Punctuation = false };
+    public static DictationFormatting Off { get; } = new() { Numbers = false, Lists = false, Punctuation = false };
 }
 
 public static partial class DictationFormatter
@@ -20,6 +22,7 @@ public static partial class DictationFormatter
         if (text.Length == 0) return text;
         var result = text;
         if (options.Punctuation) result = SpokenSymbols.Symbols(SpokenDomains.Join(result));
+        if (options.Numbers) result = SpokenNumbers.Digits(SpokenSymbols.Counts(result), options.ProtectedTerms);
         if (options.Lists) result = SpokenLists.Format(result);
         if (options.Punctuation) result = SentencePolish.Format(SpokenPunctuation.Format(result));
         if (options.Lists) result = FollowingList.Format(result);

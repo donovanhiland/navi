@@ -209,9 +209,15 @@ public sealed class Dictation : IDisposable
         live = Task.Run(() => model.Transcribe(chunk)).ContinueWith(task =>
         {
             if (mine != generation || !Listening || task.IsFaulted) return;
-            var words = DictationText.Clean(task.Result);
+            var words = LiveText(task.Result);
             if (words.Length > 0) pill?.SetWords(words);
         }, TaskScheduler.FromCurrentSynchronizationContext());
+    }
+
+    private string LiveText(string raw)
+    {
+        var text = DictationText.Clean(raw);
+        return settings().WriteNumbersAsDigits ? SpokenNumbers.Digits(text, vocabulary.ProtectedTerms) : text;
     }
 
     private void StopMic()
@@ -269,7 +275,7 @@ public sealed class Dictation : IDisposable
         pill?.Hide();
         if (mine != generation) return;
         var options = settings();
-        var text = DictationFormatter.Format(DictationText.Clean(raw), new DictationFormatting { Lists = options.FormatSpokenLists, Punctuation = options.SpokenPunctuation });
+        var text = DictationFormatter.Format(DictationText.Clean(raw), new DictationFormatting { Numbers = options.WriteNumbersAsDigits, Lists = options.FormatSpokenLists, Punctuation = options.SpokenPunctuation, ProtectedTerms = vocabulary.ProtectedTerms });
         if (text.Length == 0) return;
         inbox.AddText(text, CaptureKind.Dictation, "Navi Dictation");
         await Type(text).ConfigureAwait(true);

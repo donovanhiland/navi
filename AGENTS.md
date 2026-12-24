@@ -111,12 +111,16 @@ Desktop Icons). Not checked yet: the `⌥⇧⌘N` menu and a second display.
   spoken symbols and domains ("notes dot txt", "at sign", "name at example
   dot com" once "email" or "address" was said), numbers, lists, spoken
   punctuation, sentence polish, "the following" lists. Three Settings switches, all on by default:
-  "Write Numbers as Digits" (`SpokenNumbers`: 10 and up, decimals, percents,
-  money, times with am/pm, years; one to nine stay words, as in normal
-  writing ("two options", "three customers"), unless a unit or measure
-  follows ("5 minutes", "1 mile", "3 GB"), Navi's change from Hex, which
-  writes "2 options";
-  vocabulary words stay as said), "Format Spoken Lists" (`SpokenLists`:
+  "Write Numbers as Digits" (`SpokenNumbers`: digits are the default:
+  "2 options", "step 4", "between 5 and 7", money, percents, dates,
+  "at 3:30", phone numbers, codes, "24/7". Words are the exception: "one"
+  unless a label, unit, range, or sum shows it is a number ("one of them", "one
+  idea", but "step 1", "1 or 2"), "those two", "a day or two", idioms ("cloud
+  nine"), fractions, names ("Five Guys"), "a hundred percent", and anything with
+  two readings ("four ninety nine"). Two numbers in a row keep the first as a
+  word ("two 16 inch monitors"). Vocabulary words stay as said. The Windows app
+  has the same rules in `windows/Navi.Core/SpokenNumbers.cs`; change both, and
+  `shared-fixtures/dictation/numbers.json`, which both test suites read), "Format Spoken Lists" (`SpokenLists`:
   "first … second …", "number one …", "one, … two, …" become `1.` lines,
   "bullet …" said twice or more becomes `- ` lines, the text before gets a
   colon, "new line" and "new paragraph" break lines), and "Spoken Punctuation"
@@ -808,8 +812,8 @@ on a Windows 11 PC with 4K and portrait 150% displays:
   on the CPU through sherpa-onnx (`SpeechModel`, `Transcriber`; the model downloads
   once, 650 MB, to `%LOCALAPPDATA%\Navi\Models` on the first key press, and leaves
   memory after 15 idle minutes), `DictationText` cleans the text, `DictationFormatter`
-  formats it with the Mac's rules (Format Spoken Lists and Spoken Punctuation in
-  Settings), and `Dictation` pastes it as plain text with Windows line breaks. In a
+  formats it with the Mac's rules (Write Numbers as Digits, Format Spoken Lists, and Spoken Punctuation in
+  Settings; digits also show in the live words), and `Dictation` pastes it as plain text with Windows line breaks. In a
   terminal window or a one-line text box (`PasteLines`) the lines are joined into one
   ("Groceries: Eggs, Milk"), so a line break never runs a command or cuts the text;
   the history keeps the lines. `Dictation` also puts the old clipboard back (`ClipboardSnapshot`). Tap to lock, Esc
@@ -818,7 +822,8 @@ on a Windows 11 PC with 4K and portrait 150% displays:
 - **Vocabulary (W5):** the Mac's list, file format, Settings page, and learning rules
   (`VocabularyStore`, `VocabularyPage`; `WordWatcher` reads the history 5 s after it
   changes, off the UI thread, only while Talk to Type is on). `VocabularyCorrector` fixes the
-  text right after Parakeet and before cleanup and formatting. It has no sound scores, so it is
+  text right after Parakeet and before cleanup and formatting, and the list goes to
+  `DictationFormatter` as `ProtectedTerms`, so "Level Three" keeps its word. It has no sound scores, so it is
   stricter than the Mac: a dictionary word is never replaced, not even for an added word; a
   non-word must sound the same (`SoundKey`), with one vowel off allowed from 7 letters and two
   from 9; two list words that fit equally mean no swap; names the dictionary knows only get

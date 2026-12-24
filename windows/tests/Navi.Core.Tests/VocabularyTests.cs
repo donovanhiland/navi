@@ -51,6 +51,18 @@ public sealed class VocabularyTests : IDisposable
         Assert.Single(list.Added);
     }
 
+    [Theory]
+    [InlineData("um we moved three apps to superbase at level three.", "We moved 3 apps to Supabase at level three.")]
+    [InlineData("first, call quillmark. second, email level three.", "1. Call Quillmark\n2. Email level three")]
+    [InlineData("is superbase down question mark", "Is Supabase down?")]
+    public void ListWordsAreFixedFirstAndThenLeftAloneByFormatting(string heard, string typed)
+    {
+        var store = new VocabularyStore(folder, Words);
+        foreach (var word in new[] { "Supabase", "Quillmark", "Level Three" }) store.Add(word);
+        var spelled = DictationText.Clean(store.Correct(heard, out _));
+        Assert.Equal(typed, DictationFormatter.Format(spelled, new DictationFormatting { ProtectedTerms = store.ProtectedTerms }), ignoreCase: false);
+    }
+
     [Fact]
     public void ReadsTheListTheMacWrites()
     {

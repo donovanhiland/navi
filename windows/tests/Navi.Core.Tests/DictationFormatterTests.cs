@@ -8,6 +8,8 @@ public sealed class DictationFormatterTests
     private static readonly JsonElement Fixture = JsonDocument.Parse(
         File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "shared-fixtures", "dictation", "formatting.json"))).RootElement;
 
+    private static readonly DictationFormatting WordsForNumbers = new() { Numbers = false };
+
     public static TheoryData<string, string> Cases(string section)
     {
         var data = new TheoryData<string, string>();
@@ -23,7 +25,7 @@ public sealed class DictationFormatterTests
     [MemberData(nameof(Cases), "format")]
     [MemberData(nameof(Cases), "keep")]
     public void Formats_the_shared_cases(string heard, string written) =>
-        Assert.Equal(written, DictationFormatter.Format(heard, DictationFormatting.All));
+        Assert.Equal(written, DictationFormatter.Format(heard, WordsForNumbers));
 
     [Theory]
     [MemberData(nameof(Cases), "format")]
@@ -31,8 +33,14 @@ public sealed class DictationFormatterTests
     public void Formatting_twice_changes_nothing(string heard, string written)
     {
         Assert.NotEmpty(heard);
-        Assert.Equal(written, DictationFormatter.Format(written, DictationFormatting.All));
+        Assert.Equal(written, DictationFormatter.Format(written, WordsForNumbers));
     }
+
+    [Theory]
+    [MemberData(nameof(Cases), "format")]
+    [MemberData(nameof(Cases), "keep")]
+    public void Digits_never_change_the_lines(string heard, string written) =>
+        Assert.Equal(written.Split('\n').Length, DictationFormatter.Format(heard, DictationFormatting.All).Split('\n').Length);
 
     [Theory]
     [MemberData(nameof(Cases), "lists")]

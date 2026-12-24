@@ -151,6 +151,7 @@ Each size gets a fresh temporary directory, deleted at the end. The bench writes
 | `add` | `Inbox.add(text:)` on a full inbox: what the main actor pays. The background save is handed off, not waited for. The added item is removed and flushed outside the timer |
 | `save-flush` | `Inbox.add(text:)` plus `Inbox.flush()`: the total persistence cost, including the background encode and write |
 | `add-large-mixed` | `Inbox.add(text:)` of a 2 MB Cyrillic, Japanese and emoji text on a full inbox: the main-actor cost, as in `add`. The save and its search key are built in the background, so they are not in this time |
+| `add-mixed` | `Inbox.add(text:)` of a 14 KB text in six scripts on a full inbox: the main-actor cost, with the search key built inline |
 | `search-common` | `Inbox.search("the")`, which matches most text items |
 | `search-rare` | `Inbox.search("quartz")`, which matches about 7% of text items |
 | `search-none` | `Inbox.search("zzqxv")`, which matches nothing |
@@ -212,6 +213,27 @@ Goal: every main-thread scenario has a p95 under 16.6 ms (one 60 Hz frame) at 20
 | `preview-large` | 7.9 | 2.4 | | |
 
 `--only a,b` runs a subset of scenarios.
+
+### Search keys for text that is not plain ASCII, December 2026
+
+GitHub `macos-26` runner (Apple M1, virtual, 3 cores, macOS 26.7.3), release build, seed 42, mixed corpus. `main` at `b65b352` and the change ran in turns in one job, 8 runs each. Each cell is the median of the 8 run medians in ms, with the lowest and highest in brackets.
+
+| Scenario | Items | Before | After | Less time |
+|---|---:|---:|---:|---:|
+| `search-warmup` | 200 | 6.27 [5.51–9.25] | 1.43 [1.26–1.78] | 77% |
+| `search-warmup` | 1,000 | 27.3 [25.2–66.7] | 6.20 [4.60–6.69] | 77% |
+| `search-warmup` | 5,000 | 145 [136–238] | 32.9 [29.2–38.3] | 77% |
+| `add-mixed` (main thread) | 200 | 0.254 [0.25–0.28] | 0.085 [0.07–0.10] | 66% |
+| `add-mixed` (main thread) | 5,000 | 0.371 [0.32–0.59] | 0.164 [0.15–0.18] | 56% |
+
+The first search after launch stops at its time budget, so it takes as long as before but leaves out fewer items: in three sampled runs of `search-mixed-cold-cyrillic` at 200 items, 153 to 169 were left out before and 29 to 60 after. The next search finds everything once the keys are built, now after about 1.4 ms, not 6 ms. ASCII searches do not change (24 runs each). The runner is noisy: scenarios this change does not touch moved by up to 24% between the two sides.
+
+Looked at and left alone:
+
+- **Saving**: at 200 items a save takes about 1 ms on a background thread, most of it creating and renaming the file. In a separate probe, writing 400 items' worth of bytes took 0.99 ms the way Navi does it, and 0.51 ms as an APFS clone with only the new item appended. Appending would put items on disk out of display order, for half a millisecond nobody waits for.
+- **Loading**: 0.3 ms (ASCII) to 1.1 ms (mixed) at 200 items, once at launch.
+- **ASCII search**: 0.03 ms at 200 items.
+- **`preview-large`**: about 2 ms of PNG decoding off the main thread, after a deliberate 150 ms wait.
 
 ## Baseline
 
@@ -281,7 +303,7 @@ No scenario has a median under 0.1 ms, so none is below timer resolution.
 - **Warm thumbnails** (`ClipboardModel.keepThumbnailsWarm()`): the first 40 rows decode their thumbnails at launch and again whenever the history changes. A row and the prewarm share one decode of the same image.
 - **Card image** (`ClipboardModel.previewImage(for:)`): the preview card decodes at most 960 pixels on its long side, off the main actor. It waits 150 ms first, so holding an arrow key decodes nothing. The cache holds this card-size copy, not the full image.
 - **Panel at launch** (`ClipboardPanelController.prepare()`): the panel and its list view are built and sized at launch, so the first open does not build them.
-- **Search** (`SearchCache`): each item has a key, the bytes of its text and source app after `String.folding` with case, accents and width ignored (`acao` finds `ação`). A search folds the query the same way and looks for it with `memmem`.
+- **Search** (`SearchCache`): each item has a key, the bytes of its text and source app after `String.folding` with case, accents and width ignored (`acao` finds `ação`). `TextFolder` does this without calling Foundation for each text: it asks `String.folding` once per character, remembers the answer in a table, and copies from it. Texts where the result depends on neighboring characters (stacked marks that get reordered, Hangul jamo, halfwidth voiced kana, rare planes) still go to `String.folding`, so the keys are the same bytes. `TextFolderTests` compares the two on every character up to U+1FFFF and on random text; `NAVI_FOLD_ROUNDS=1500000` runs more. A search folds the query the same way and looks for it with `memmem`.
   - A new item up to 16 KB gets its key when added; a bigger one in the background. After launch a background task builds the keys of the loaded items, 500 at a time.
   - Until the keys exist, a search builds missing ones up to 16 KB itself for at most `Inbox.searchBudget` (6 ms). Items still without a key are left out of that search and counted in `Inbox.deferredSearchItems`. Each installed batch changes `Inbox.searchKeysVersion`, so the list refreshes by itself as keys land.
 

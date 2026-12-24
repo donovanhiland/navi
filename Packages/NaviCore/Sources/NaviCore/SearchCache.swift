@@ -186,12 +186,8 @@ struct SearchCache {
                     initialized = bytes.count
                 }
             }
-            return Array(foldedWithFoundation(string: original).utf8)
+            return TextFolder.fold(bytes) ?? Array(TextFolder.system(original).utf8)
         }
-    }
-
-    static func foldedWithFoundation(string: String) -> String {
-        string.folding(options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive], locale: nil)
     }
 
     private static func isHuge(_ item: CaptureItem) -> Bool {

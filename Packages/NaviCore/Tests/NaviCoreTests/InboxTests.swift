@@ -402,7 +402,7 @@ struct InboxFastPathTests {
         let all = String(decoding: (0..<128).map { UInt8($0) }, as: UTF8.self)
         let samples = [all, "The QUICK brown Fox 0123 JUMPS ~!@#", "", "Z", "aZ[`{@"]
         for sample in samples {
-            #expect(String(decoding: SearchCache.fold(sample), as: UTF8.self) == SearchCache.foldedWithFoundation(string: sample))
+            #expect(String(decoding: SearchCache.fold(sample), as: UTF8.self) == TextFolder.system(sample))
         }
     }
 

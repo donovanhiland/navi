@@ -18,6 +18,7 @@ public sealed class SettingsAndKeysTests : IDisposable
         Assert.True(s.CopyToClipboard);
         Assert.False(s.EditAfterCapture);
         Assert.True(s.ShowWordsWhileTalking);
+        Assert.True(s.WriteNumbersAsDigits);
         Assert.False(s.KeepMicrophoneReady);
         Assert.False(s.TapToStartAndStop);
         Assert.Equal(ShortcutStyle.Windows, s.ShortcutStyle);

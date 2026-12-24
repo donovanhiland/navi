@@ -6,10 +6,10 @@ import Testing
         DictationFormatter.format(text, with: options)
     }
 
-    @Test func smallCountsStayWordsAndMeasuresBecomeDigits() {
+    @Test func countsAndMeasuresBecomeDigits() {
         #expect(format("I have one idea for the launch.") == "I have one idea for the launch.")
-        #expect(format("We have two options.") == "We have two options.")
-        #expect(format("Three customers asked about it.") == "Three customers asked about it.")
+        #expect(format("We have two options.") == "We have 2 options.")
+        #expect(format("Three customers asked about it.") == "3 customers asked about it.")
         #expect(format("It takes five minutes.") == "It takes 5 minutes.")
         #expect(format("It's one mile away.") == "It's 1 mile away.")
         #expect(format("They want forty seats.") == "They want 40 seats.")
@@ -17,7 +17,7 @@ import Testing
         #expect(format("We grew forty percent.") == "We grew 40%.")
         #expect(format("Call me at seven thirty pm.") == "Call me at 7:30 pm.")
         #expect(format("Five to ten minutes.") == "5 to 10 minutes.")
-        #expect(format("Two or three people.") == "Two or three people.")
+        #expect(format("Two or three people.") == "2 or 3 people.")
     }
 
     @Test func vocabularyWordsKeepTheirNumbers() {
@@ -54,7 +54,7 @@ import Testing
         #expect(format("Email me at acme dot com.") == "Email me at acme.com.")
         #expect(format("Send an email to the team at stripe dot com.") == "Send an email to the team at stripe.com.")
         #expect(format("Look at sign in page.") == "Look at sign in page.")
-        #expect(format("I have two points to make.") == "I have two points to make.")
+        #expect(format("I have two points to make.") == "I have 2 points to make.")
     }
 
     @Test func everyLineStartsWithACapital() {

@@ -13,16 +13,21 @@
 import Foundation
 
 enum SpokenNumbers {
-    static func digits(in text: String, protectedTerms: [String] = []) -> String {
-        guard !text.isEmpty else { return text }
-        let tokens = protect(tokenize(text), terms: protectedTerms)
-        guard tokens.contains(where: { isNumberish($0) || isOrdinal($0.word) }) else { return text }
-        var edits: [(range: Range<String.Index>, text: String)] = []
+    static func digits(in said: String, protectedTerms: [String] = []) -> String {
+        guard !said.isEmpty else { return said }
+        let text = said.replacingOccurrences(of: #"([a-z])\$([0-9])"#, with: #"$1 \$$2"#, options: .regularExpression)
+        let t = protect(tokenize(text), terms: protectedTerms)
+        var result = ""
+        var cursor = text.startIndex
+        var edited = false
         var index = 0
-        while index < tokens.count {
-            switch match(tokens, at: index) {
+        while index < t.count {
+            switch match(t, at: index) {
             case let .edit(first, last, written):
-                edits.append((tokens[first].range.lowerBound..<tokens[last].range.upperBound, written))
+                result += text[cursor..<t[first].range.lowerBound]
+                result += written
+                cursor = t[last].range.upperBound
+                edited = true
                 index = last + 1
             case let .skip(last):
                 index = max(last, index) + 1
@@ -30,14 +35,7 @@ enum SpokenNumbers {
                 index += 1
             }
         }
-        guard !edits.isEmpty else { return text }
-        var result = ""
-        var cursor = text.startIndex
-        for edit in edits where edit.range.lowerBound >= cursor {
-            result += text[cursor..<edit.range.lowerBound] + edit.text
-            cursor = edit.range.upperBound
-        }
-        return result + text[cursor...]
+        return edited ? result + text[cursor...] : text
     }
 
     private struct Token {
@@ -45,10 +43,10 @@ enum SpokenNumbers {
         let lead: String
         let core: String
         let trail: String
+        let word: String
         let hasDigit: Bool
         let startsSentence: Bool
         var protected = false
-        var word: String { core.lowercased() }
         var open: Bool { trail.isEmpty }
     }
 
@@ -76,6 +74,7 @@ enum SpokenNumbers {
                 lead: String(lead),
                 core: core,
                 trail: String(rest.dropFirst(core.count)),
+                word: core.lowercased(),
                 hasDigit: chunk.contains(where: \.isNumber),
                 startsSentence: startsSentence
             ))
@@ -85,21 +84,31 @@ enum SpokenNumbers {
     }
 
     private static func protect(_ tokens: [Token], terms: [String]) -> [Token] {
-        func words(_ text: String) -> [String] {
+        func split(_ text: String) -> [String] {
             text.lowercased().split { !$0.isLetter && !$0.isNumber }.map(String.init)
         }
         var flat: [(word: String, token: Int)] = []
         for (index, token) in tokens.enumerated() {
-            for word in words(token.core) { flat.append((word, index)) }
+            for word in split(token.core) { flat.append((word, index)) }
         }
         var result = tokens
         for term in terms {
-            let wanted = words(term)
+            let wanted = split(term)
             guard !wanted.isEmpty, wanted.count <= flat.count,
-                  wanted.contains(where: { kind($0) != nil || ordinals[$0] != nil || $0 == "oh" }) else { continue }
+                  wanted.contains(where: { number(of: $0) != nil || ordinals[$0] != nil || $0 == "oh" }) else { continue }
             for start in 0...(flat.count - wanted.count)
             where (0..<wanted.count).allSatisfy({ flat[start + $0].word == wanted[$0] }) {
                 for offset in 0..<wanted.count { result[flat[start + offset].token].protected = true }
+            }
+        }
+        for idiom in idioms where idiom.count <= tokens.count {
+            for start in 0...(tokens.count - idiom.count) {
+                let same = idiom.indices.allSatisfy { offset in
+                    let token = tokens[start + offset]
+                    return token.word == idiom[offset] && (offset + 1 == idiom.count || token.open)
+                }
+                guard same else { continue }
+                for offset in idiom.indices { result[start + offset].protected = true }
             }
         }
         return result
@@ -109,10 +118,36 @@ enum SpokenNumbers {
         case edit(Int, Int, String)
         case skip(Int)
         case none
+
+        func isEdit(at index: Int) -> Bool {
+            if case let .edit(first, _, _) = self { return first == index }
+            return false
+        }
     }
 
-    private enum Kind {
-        case digit(Int), teen(Int), tens(Int), tensUnit(Int), hundred, big(Int)
+    private enum Kind { case digit, teen, tens, tensUnit, hundred, big }
+
+    private struct NumberWord {
+        let kind: Kind
+        let value: Int
+
+        var isTwoDigits: Bool { kind == .teen || kind == .tens || kind == .tensUnit }
+        var isScale: Bool { kind == .hundred || kind == .big }
+        var isUnit: Bool { kind == .digit && value > 0 }
+    }
+
+    private struct Span {
+        let value: Int
+        let end: Int
+    }
+
+    private struct Written {
+        let text: String
+        let end: Int
+    }
+
+    private static func words(_ list: String) -> Set<String> {
+        Set(list.split { $0 == " " || $0 == "\n" }.map(String.init))
     }
 
     private static let digitWords: [String: Int] = [
@@ -135,69 +170,200 @@ enum SpokenNumbers {
         "twentieth": 20, "thirtieth": 30, "fortieth": 40, "fiftieth": 50, "sixtieth": 60, "seventieth": 70,
         "eightieth": 80, "ninetieth": 90, "hundredth": 100, "thousandth": 1_000,
     ]
-    private static let months: Set<String> = [
-        "january", "february", "march", "april", "may", "june", "july", "august", "september", "october",
-        "november", "december",
-    ]
-    private static let units: Set<String> = [
-        "k", "km", "kg", "mph", "kph", "gb", "mb", "tb", "kb", "lb", "lbs", "oz", "ml", "mg", "cm", "mm", "ft",
-        "mile", "foot", "inch", "kilo", "kilogram", "gram", "pound", "ounce", "degree", "liter", "litre",
-        "gallon", "meter", "metre", "kilometer", "kilometre",
-    ]
-    private static let measures: Set<String> = [
-        "miles", "feet", "inches", "kilos", "kilograms", "grams", "pounds", "ounces", "degrees", "liters",
-        "litres", "gallons", "meters", "metres", "kilometers", "kilometres", "seconds", "minutes", "hours",
-        "gigabytes", "megabytes", "terabytes", "kilobytes", "pixels", "cents", "bucks",
-    ]
-    private static let oneUnits: Set<String> = [
-        "km", "kg", "mph", "gb", "mb", "tb", "kb", "lb", "oz", "mile", "inch", "kilo", "kilogram", "gram",
-        "pound", "ounce", "degree", "liter", "litre", "gallon", "meter", "metre", "kilometer", "kilometre",
-    ]
-    private static let irregularPlurals: Set<String> = [
-        "people", "children", "men", "women", "feet", "teeth", "mice", "geese", "cattle",
-    ]
-    private static let bridges: Set<String> = [
-        "more", "other", "extra", "new", "old", "big", "small", "little", "different", "separate",
-        "additional", "whole", "full", "main", "quick", "short", "long", "free", "good", "great", "bad",
-        "major", "minor", "key", "young", "large", "huge", "tiny",
-    ]
-    private static let notPlural: Set<String> = [
-        "this", "his", "hers", "its", "yes", "less", "unless", "perhaps", "always", "towards", "besides",
-        "whereas", "across", "plus", "minus", "thus", "was", "has", "does", "goes", "gets", "says", "seems",
-        "means", "makes", "equals", "times", "ours", "yours", "theirs", "sometimes", "lets", "afterwards",
-        "nowadays", "looks", "sounds", "needs", "wants", "takes", "comes", "works", "feels", "stays",
-        "becomes", "remains", "keeps", "tells", "gives", "knows", "thinks",
-    ]
-    private static let fractions: Set<String> = [
-        "half", "halves", "third", "thirds", "quarter", "quarters", "fourths", "fifths", "sixths", "sevenths",
-        "eighths", "ninths", "tenths",
-    ]
-    private static let decades: Set<String> = [
-        "twenties", "thirties", "forties", "fifties", "sixties", "seventies", "eighties", "nineties",
-        "hundreds", "thousands", "millions", "billions", "dozen", "dozens",
-    ]
+    private static let idioms: [[String]] = """
+        two birds with one stone
+        two birds one stone
+        two and two together
+        two peas in a pod
+        two left feet
+        in two minds
+        of two minds
+        two thumbs up
+        two wrongs
+        two can play
+        takes two to tango
+        two of a kind
+        three of a kind
+        cloud nine
+        high five
+        whole nine yards
+        seven seas
+        seven deadly sins
+        nine lives
+        six feet under
+        two way
+        three way
+        four way
+        two faced
+        two factor
+        four letter word
+        four letter words
+        one two punch
+        final four
+        big four
+        fantastic four
+        eight ball
+        three musketeers
+        forty winks
+        twenty questions
+        two in one
+        three in one
+        four in one
+        six degrees of separation
+        eleventh hour
+        six of one
+        """.split(separator: "\n").map { $0.split(separator: " ").map(String.init) }
+    private static let months = words("""
+        january february march april may june july august september october november december
+        """)
+    private static let units = words("""
+        k km kg mph kph gb mb tb kb lb lbs oz ml mg cm mm ft mile foot inch kilo kilogram gram pound ounce
+        degree liter litre gallon meter metre kilometer kilometre
+        """)
+    private static let oneUnits = words("""
+        km kg mph gb mb tb kb lb oz mile inch kilo kilogram gram pound ounce degree liter litre gallon meter
+        metre kilometer kilometre hour gigabyte megabyte terabyte kilobyte
+        """)
+    private static let minuteLeads = words("""
+        takes took within every exactly about under least
+        """)
+    private static let compoundUnits = words("""
+        second minute hour day week month year mile foot inch pound ounce gallon page person dollar percent star
+        point story bedroom step gigabyte gig megabyte terabyte meter metre liter litre watt volt amp gb tb mb
+        kg km mm cm man
+        """)
+    private static let irregularPlurals = words("""
+        people children men women feet teeth mice geese cattle
+        """)
+    private static let bridges = words("""
+        more other extra new old big small little different separate additional whole full main quick short long
+        free good great bad major minor key young large huge tiny
+        """)
+    private static let notPlural = words("""
+        this his hers its yes less unless perhaps always towards besides whereas across plus minus thus was has
+        does goes gets says seems means makes equals times ours yours theirs sometimes lets afterwards nowadays
+        looks sounds needs wants takes comes works feels stays becomes remains keeps tells gives knows thinks
+        """)
+    private static let fractions = words("""
+        half halves third thirds quarter quarters fourths fifths sixths sevenths eighths ninths tenths
+        """)
+    private static let decades = words("""
+        twenties thirties forties fifties sixties seventies eighties nineties hundreds thousands millions
+        billions dozen dozens
+        """)
+    private static let possessives = words("""
+        my your his her our their
+        """)
+    private static let determiners = words("""
+        the you us we them those these other last first next all any my your his her our their
+        """)
+    private static let pronounLeads = words("""
+        this that the which another any each every no either some only good last
+        """)
+    private static let nounStops = words("""
+        of and or but are were is was will can could should would have had do did that who which to in on at for
+        from with by as than then so if when we i you he she it they not just also both really might may must
+        came went left won because while where
+        """)
+    private static let labels = words("""
+        step version chapter phase option part section page level tier round question room item team week month
+        year player formula unit lesson episode season volume scene figure lane gate terminal platform channel
+        milestone stage sprint slide tab column row priority category building apartment suite
+        """)
+    private static let pluralLabels = words("""
+        steps versions chapters phases options parts sections pages levels tiers rounds questions rooms items
+        teams weeks months years players units lessons episodes seasons volumes figures gates channels stages
+        sprints slides tabs numbers
+        """)
+    private static let echoedLabels = words("""
+        number day point plan test case group line type class table
+        """)
+    private static let codeLabels = words("""
+        code pin route room extension gate flight bus channel area unit apartment building highway interstate
+        suite zip exit
+        """)
+    private static let labelFollowers = words("""
+        is was are and or to through in on at for from with then but so because before after again will failed
+        passed today tomorrow by if when we please now also of has needs ratio odds score lead vote split margin
+        """)
+    private static let onePeople = words("""
+        us them you these those
+        """)
+    private static let operators = words("""
+        plus minus times over
+        """)
+    private static let zeroLeads = words("""
+        to is equals was from below above than at of returns are be
+        """)
+    private static let zeroFollowers = words("""
+        and to or for when if by because so but
+        """)
+    private static let timeLeads = words("""
+        at by until till before after from
+        """)
+    private static let priceVerbs = words("""
+        sold priced valued selling bought listed trading capped grew up down increased reduced cut rose fell
+        went dropped raised
+        """)
+    private static let timeFollowers = words("""
+        and or but on in to until till for if so today tomorrow tonight sharp this every with because then when
+        at is was works eastern pacific central mountain est pst cst mst et pt ct utc gmt monday tuesday
+        wednesday thursday friday saturday sunday we i you he she they please instead
+        """)
+    private static let timeNouns = words("""
+        seconds minutes hours days weeks months years
+        """)
+    private static let ordinalLeads = words("""
+        the my our your his her their on this every until by
+        """)
+    private static let ordinalNouns = words("""
+        floor century birthday street avenue anniversary of day week year edition annual amendment president
+        """)
+    private static let yearLeads = words("""
+        in since year until circa
+        """)
+    private static let clockDays = words("""
+        today tomorrow tonight sharp monday tuesday wednesday thursday friday saturday sunday
+        """)
+    private static let rangeNouns = words("""
+        percent per dollars ratio odds score lead vote split margin
+        """)
+    private static let notDecimalLeads = words("""
+        at some that this any the one a which every
+        """)
 
-    private static func kind(_ word: String) -> Kind? {
-        if let value = digitWords[word] { return .digit(value) }
-        if let value = teenWords[word] { return .teen(value) }
-        if let value = tensWords[word] { return .tens(value) }
-        if word == "hundred" { return .hundred }
-        if let value = bigWords[word] { return .big(value) }
-        let parts = word.split(separator: "-")
-        if parts.count == 2, let tens = tensWords[String(parts[0])], let unit = digitWords[String(parts[1])], unit > 0 {
-            return .tensUnit(tens + unit)
+    private static func number(of word: String) -> NumberWord? {
+        if let value = digitWords[word] { return NumberWord(kind: .digit, value: value) }
+        if let value = teenWords[word] { return NumberWord(kind: .teen, value: value) }
+        if let value = tensWords[word] { return NumberWord(kind: .tens, value: value) }
+        if word == "hundred" { return NumberWord(kind: .hundred, value: 100) }
+        if let value = bigWords[word] { return NumberWord(kind: .big, value: value) }
+        let parts = hyphenated(word)
+        if parts.count == 2, let tens = tensWords[parts[0]], let unit = digitWords[parts[1]], unit > 0 {
+            return NumberWord(kind: .tensUnit, value: tens + unit)
         }
         return nil
     }
 
-    private static func isNumberish(_ token: Token) -> Bool {
-        !token.hasDigit && !token.protected && kind(token.word) != nil
+    private static func hyphenated(_ word: String) -> [String] {
+        word.split(separator: "-", omittingEmptySubsequences: false).map(String.init)
     }
+
+    private static func numberWord(_ t: [Token], _ k: Int) -> NumberWord? {
+        guard k >= 0, k < t.count, !t[k].hasDigit, !t[k].protected else { return nil }
+        return number(of: t[k].word)
+    }
+
+    private static func isNumberish(_ token: Token) -> Bool {
+        !token.hasDigit && !token.protected && number(of: token.word) != nil
+    }
+
+    private static func isNumeric(_ token: Token) -> Bool { token.hasDigit || isNumberish(token) }
 
     private static func isOrdinal(_ word: String) -> Bool {
         if ordinals[word] != nil { return true }
-        let parts = word.split(separator: "-")
-        return parts.count == 2 && tensWords[String(parts[0])] != nil && ordinals[String(parts[1])] != nil
+        let parts = hyphenated(word)
+        return parts.count == 2 && tensWords[parts[0]] != nil && ordinals[parts[1]] != nil
     }
 
     private static func spokenDigit(_ token: Token) -> Int? {
@@ -205,17 +371,41 @@ enum SpokenNumbers {
         return token.word == "oh" ? 0 : digitWords[token.word]
     }
 
+    private static func before(_ t: [Token], _ i: Int, _ back: Int = 1) -> String {
+        guard i - back >= 0, t[(i - back)..<i].allSatisfy(\.open) else { return "" }
+        return t[i - back].word
+    }
+
+    private static func after(_ t: [Token], _ end: Int, _ ahead: Int = 1) -> String {
+        guard end + ahead < t.count, t[end..<(end + ahead)].allSatisfy(\.open) else { return "" }
+        return t[end + ahead].word
+    }
+
+    private static func numericBefore(_ t: [Token], _ i: Int, _ back: Int) -> Bool {
+        !before(t, i, back).isEmpty && isNumeric(t[i - back])
+    }
+
+    private static func numericAfter(_ t: [Token], _ end: Int, _ ahead: Int) -> Bool {
+        !after(t, end, ahead).isEmpty && isNumeric(t[end + ahead])
+    }
+
+    private static func followsNumber(_ t: [Token], _ i: Int) -> Bool {
+        i > 0 && t[i - 1].open && isNumeric(t[i - 1])
+    }
+
     private static func match(_ t: [Token], at i: Int) -> Outcome {
+        if let outcome = splitTime(t, at: i) { return outcome }
         let token = t[i]
         guard !token.hasDigit, !token.protected else { return .none }
         if months.contains(token.word), token.open,
-           !["may", "march"].contains(token.word) || token.core.first?.isUppercase == true,
-           let day = ordinal(t, at: i + 1) {
-            return .edit(i + 1, day.end, t[i + 1].lead + day.text + t[day.end].trail)
+           !["may", "march"].contains(token.word) || startsUpper(token) {
+            if let day = dateOrdinal(t, at: i + 1) {
+                return .edit(i + 1, day.end, t[i + 1].lead + day.text + t[day.end].trail)
+            }
+            if let date = dayAndYear(t, at: i + 1) { return date }
         }
-        if token.word == "the", token.open, let day = ordinal(t, at: i + 1), t[day.end].open,
-           day.end + 2 < t.count, t[day.end + 1].word == "of", t[day.end + 1].open,
-           months.contains(t[day.end + 2].word) {
+        if token.word == "the", token.open, let day = dateOrdinal(t, at: i + 1), after(t, day.end) == "of",
+           months.contains(after(t, day.end, 2)) {
             return .edit(i + 1, day.end, t[i + 1].lead + day.text)
         }
         if token.word == "minus" || token.word == "negative", token.open, !followsNumber(t, i) {
@@ -224,8 +414,162 @@ enum SpokenNumbers {
             }
             return .none
         }
-        if let run = digitRun(t, at: i) { return run }
+        if token.word == "point" { return leadingPoint(t, at: i) }
+        if token.word == "q", token.open, let quarter = numberWord(t, i + 1), quarter.kind == .digit,
+           (1...4).contains(quarter.value) {
+            return .edit(i, i + 1, token.lead + "Q\(quarter.value)" + t[i + 1].trail)
+        }
+        if let written = compound(token) { return .edit(i, i, written) }
+        if let outcome = slashed(t, at: i) { return outcome }
+        if let outcome = largeOrdinal(t, at: i) { return outcome }
+        if let time = bareTime(t, at: i) { return .edit(i, time.end, token.lead + time.text + t[time.end].trail) }
+        if let outcome = stacked(t, at: i) { return outcome }
+        if let outcome = tollFree(t, at: i) { return outcome }
+        if let outcome = digitRun(t, at: i) { return outcome }
         return number(t, at: i, forced: false)
+    }
+
+    private static func dayAndYear(_ t: [Token], at i: Int) -> Outcome? {
+        guard let day = oneOrTwoDigits(t, at: i), (1...31).contains(day.value), t[day.end].open,
+              let found = year(t, at: day.end + 1) else { return nil }
+        return .edit(i, found.end, t[i].lead + "\(day.value), \(found.value)" + t[found.end].trail)
+    }
+
+    private static func leadingPoint(_ t: [Token], at i: Int) -> Outcome {
+        guard t[i].open, !followsNumber(t, i), !notDecimalLeads.contains(before(t, i)) else { return .none }
+        var end = i
+        var digits = ""
+        while end + 1 < t.count, t[end].open, let digit = spokenDigit(t[end + 1]) {
+            digits += String(digit)
+            end += 1
+        }
+        guard !digits.isEmpty else { return .none }
+        let next = after(t, end)
+        if next == "percent" { return .edit(i, end + 1, t[i].lead + "0." + digits + "%" + t[end + 1].trail) }
+        guard units.contains(next) || ["miles", "inches", "seconds"].contains(next) else { return .none }
+        return .edit(i, end, t[i].lead + "0." + digits)
+    }
+
+    private static func compound(_ token: Token) -> String? {
+        let parts = hyphenated(token.core)
+        guard parts.count >= 2, token.startsSentence || !token.core.contains(where: \.isUppercase),
+              let first = number(of: parts[0].lowercased()), !first.isScale, first.value >= 2 else { return nil }
+        var value = first.value
+        var used = 1
+        if first.kind == .tens, let unit = digitWords[parts[1]], unit > 0 {
+            value += unit
+            used = 2
+        }
+        guard used < parts.count, compoundUnits.contains(parts[used]) else { return nil }
+        if parts[used] == "second", first.kind == .tens, used == 1 { return nil }
+        return token.lead + "\(value)-" + parts[used...].joined(separator: "-") + token.trail
+    }
+
+    private static func slashed(_ t: [Token], at i: Int) -> Outcome? {
+        guard !followsNumber(t, i) else { return nil }
+        let text: String
+        let end: Int
+        if let day = oneOrTwoDigits(t, at: i), day.value == 24, after(t, day.end) == "seven" {
+            text = "24/7"
+            end = day.end + 1
+        } else if t[i].word == "fifty", after(t, i) == "fifty" {
+            text = "50/50"
+            end = i + 1
+        } else if t[i].word == "twenty", after(t, i) == "twenty", ["vision", "hindsight"].contains(after(t, i, 2)) {
+            text = "20/20"
+            end = i + 1
+        } else {
+            return nil
+        }
+        if t[end].open, end + 1 < t.count,
+           isNumeric(t[end + 1]) || compoundUnits.contains(t[end + 1].word) || isCountNoun(t, end + 1) { return nil }
+        return .edit(i, end, t[i].lead + text + t[end].trail)
+    }
+
+    private static func largeOrdinal(_ t: [Token], at i: Int) -> Outcome? {
+        let word = t[i].word
+        let lead = before(t, i)
+        let value: Int
+        var end = i
+        var seconds = false
+        if let single = ordinals[word] {
+            guard (10..<100).contains(single), lead != "a", lead != "an", !followsNumber(t, i) else { return nil }
+            value = single
+        } else {
+            let parts = hyphenated(word)
+            let tens: Int
+            let last: String
+            if parts.count == 2, let found = tensWords[parts[0]] {
+                tens = found
+                last = parts[1]
+            } else if let found = tensWords[word], t[i].open, i + 1 < t.count, !t[i + 1].protected {
+                tens = found
+                last = t[i + 1].word
+                end = i + 1
+            } else {
+                return nil
+            }
+            guard let unit = ordinals[last], unit < 10 else { return nil }
+            let ofMonth = after(t, end) == "of" && months.contains(after(t, end, 2))
+            guard ordinalLeads.contains(lead) || ofMonth else { return nil }
+            value = tens + unit
+            seconds = unit == 2
+        }
+        if seconds, !ordinalNouns.contains(after(t, end)), lead != "the" || t[end].open { return nil }
+        if isName(t, from: i, to: end) { return .skip(end) }
+        return .edit(i, end, t[i].lead + "\(value)" + suffix(value) + t[end].trail)
+    }
+
+    private static func bareTime(_ t: [Token], at i: Int) -> Written? {
+        guard let time = clockParts(t, at: i) else { return nil }
+        let lead = before(t, i)
+        if timeLeads.contains(lead) {
+            if priceVerbs.contains(before(t, i, 2)) { return nil }
+        } else {
+            guard ["to", "and", "or"].contains(lead), followsHour(t, i) else { return nil }
+        }
+        if t[time.end].open, time.end + 1 < t.count, !timeFollowers.contains(t[time.end + 1].word) { return nil }
+        return Written(text: time.text, end: time.end)
+    }
+
+    private static func splitTime(_ t: [Token], at i: Int) -> Outcome? {
+        guard let hour = writtenNumber(t, i), (1...12).contains(hour), t[i].open, t[i].lead.isEmpty,
+              let minutes = writtenNumber(t, i + 1), minutes < 60, t[i + 1].core.count == 2, t[i + 1].lead.isEmpty else {
+            return nil
+        }
+        let end = i + 1
+        let closed = !t[end].open || end + 1 == t.count
+        if closed || !isMeridiem(t[end + 1]) {
+            guard timeLeads.contains(before(t, i)), !priceVerbs.contains(before(t, i, 2)) else { return nil }
+            guard closed || timeFollowers.contains(t[end + 1].word) else { return nil }
+        }
+        return .edit(i, end, t[i].core + ":" + t[end].core + t[end].trail)
+    }
+
+    private static func writtenNumber(_ t: [Token], _ k: Int) -> Int? {
+        guard k < t.count, !t[k].protected, (1...2).contains(t[k].core.count),
+              t[k].core.allSatisfy({ $0.isASCII && $0.isNumber }) else { return nil }
+        return Int(t[k].core)
+    }
+
+    private static func followsHour(_ t: [Token], _ i: Int) -> Bool {
+        if timeLeads.contains(before(t, i, 3)), let hour = numberWord(t, i - 2), (1...12).contains(hour.value) { return true }
+        return (0..<max(0, i - 2)).contains { bareTime(t, at: $0)?.end == i - 2 }
+    }
+
+    private static func stacked(_ t: [Token], at i: Int) -> Outcome? {
+        guard let count = numberWord(t, i), count.isUnit, t[i].open, !followsNumber(t, i),
+              let size = oneOrTwoDigits(t, at: i + 1), size.value > 0,
+              compoundUnits.contains(after(t, size.end)), t[size.end + 1].open, isPlural(t, size.end + 2) else { return nil }
+        return .edit(i + 1, size.end, t[i + 1].lead + "\(size.value)")
+    }
+
+    private static func oneOrTwoDigits(_ t: [Token], at k: Int) -> Span? {
+        guard let first = numberWord(t, k), !first.isScale else { return nil }
+        if first.kind == .tens, t[k].open, let unit = numberWord(t, k + 1), unit.isUnit {
+            return Span(value: first.value + unit.value, end: k + 1)
+        }
+        return Span(value: first.value, end: k)
     }
 
     private static func leadsScale(_ t: [Token], _ i: Int) -> Bool {
@@ -233,40 +577,60 @@ enum SpokenNumbers {
             && !t[i + 1].hasDigit && ["hundred", "thousand"].contains(t[i + 1].word)
     }
 
+    private static func startsUpper(_ token: Token) -> Bool { token.core.first?.isUppercase == true }
+
+    private static func isCapitalised(_ token: Token) -> Bool {
+        startsUpper(token) && token.core.contains(where: \.isLowercase)
+    }
+
     private static func isName(_ t: [Token], from i: Int, to end: Int) -> Bool {
-        func capitalised(_ token: Token) -> Bool {
-            token.core.first?.isUppercase == true && token.core != token.core.uppercased()
+        guard startsUpper(t[i]), end + 1 < t.count, startsUpper(t[end + 1]) else { return false }
+        if t[i].startsSentence {
+            guard i < end, t[(i + 1)...end].contains(where: isCapitalised) else { return false }
         }
-        guard t[i].core.first?.isUppercase == true, end + 1 < t.count, t[end + 1].core.first?.isUppercase == true,
-              !t[i].startsSentence || (i < end && t[(i + 1)...end].contains(where: capitalised)) else { return false }
-        let next = t[end + 1].word
-        return next != "i" && !next.hasPrefix("i'") && !next.hasPrefix("i’")
+        return !isPronounI(t[end + 1].word)
     }
 
-    private static func followsNumber(_ t: [Token], _ i: Int) -> Bool {
-        guard i > 0, t[i - 1].open else { return false }
-        return t[i - 1].hasDigit || isNumberish(t[i - 1])
+    private static func isPronounI(_ word: String) -> Bool {
+        word == "i" || word.hasPrefix("i'") || word.hasPrefix("i’")
     }
 
-    private static func ordinal(_ t: [Token], at j: Int) -> (text: String, end: Int)? {
+    private static func isSingleName(_ t: [Token], from i: Int, to end: Int) -> Bool {
+        guard isCapitalised(t[i]), t[i].lead.isEmpty else { return false }
+        if !t[i].startsSentence {
+            let label = before(t, i)
+            return !labels.contains(label) && !codeLabels.contains(label) && !echoedLabels.contains(label) && label != "war"
+        }
+        guard t[end].open, end + 1 < t.count, isCapitalised(t[end + 1]), !isPronounI(t[end + 1].word) else { return false }
+        return t[end + 1].word.hasSuffix("s") || !t[end + 1].open || !isPlural(t, end + 2)
+    }
+
+    private static func dateOrdinal(_ t: [Token], at j: Int) -> Written? {
         guard j < t.count, !t[j].hasDigit, !t[j].protected else { return nil }
         let word = t[j].word
-        var value: Int?
+        let value: Int
         var end = j
         if let single = ordinals[word] {
             value = single
-        } else if let tens = tensWords[word], t[j].open, j + 1 < t.count, !t[j + 1].hasDigit, !t[j + 1].protected,
-                  let unit = ordinals[t[j + 1].word], unit < 10 {
-            value = tens + unit
-            end = j + 1
         } else {
-            let parts = word.split(separator: "-")
-            if parts.count == 2, let tens = tensWords[String(parts[0])], let unit = ordinals[String(parts[1])], unit < 10 {
-                value = tens + unit
+            let parts = hyphenated(word)
+            let tens: Int
+            let last: String
+            if let found = tensWords[word], t[j].open, j + 1 < t.count, !t[j + 1].hasDigit, !t[j + 1].protected {
+                tens = found
+                last = t[j + 1].word
+                end = j + 1
+            } else if parts.count == 2, let found = tensWords[parts[0]] {
+                tens = found
+                last = parts[1]
+            } else {
+                return nil
             }
+            guard let unit = ordinals[last], unit < 10 else { return nil }
+            value = tens + unit
         }
-        guard let value, (1...31).contains(value) else { return nil }
-        return ("\(value)\(suffix(value))", end)
+        guard (1...31).contains(value) else { return nil }
+        return Written(text: "\(value)" + suffix(value), end: end)
     }
 
     private static func suffix(_ value: Int) -> String {
@@ -279,39 +643,64 @@ enum SpokenNumbers {
         }
     }
 
+    private static func joins(_ token: Token) -> Bool { token.open || token.trail == "," }
+
+    private static func tollFree(_ t: [Token], at i: Int) -> Outcome? {
+        let start = t[i].word == "one" && joins(t[i]) ? i + 1 : i
+        guard !followsNumber(t, i), let eight = numberWord(t, start), eight.value == 8,
+              after(t, start) == "hundred", numberWord(t, start + 1) != nil else { return nil }
+        var digits = ""
+        var end = start + 1
+        while end + 1 < t.count, joins(t[end]), let digit = spokenDigit(t[end + 1]) {
+            digits += String(digit)
+            end += 1
+        }
+        guard digits.count == 7 else { return nil }
+        let area = start > i ? "1-800" : "800"
+        let number = [area, String(digits.prefix(3)), String(digits.dropFirst(3))].joined(separator: "-")
+        return .edit(i, end, t[i].lead + number + t[end].trail)
+    }
+
     private static func digitRun(_ t: [Token], at i: Int) -> Outcome? {
         let leadingOh = t[i].word == "oh"
         if leadingOh, t[i].startsSentence || t[i].core != "oh" || !t[i].open { return nil }
-        if !leadingOh, i > 0, t[i - 1].word == "oh", t[i - 1].open { return .skip(clusterEnd(t, from: i)) }
+        if !leadingOh, before(t, i) == "oh" { return .skip(clusterEnd(t, from: i)) }
         guard let first = spokenDigit(t[i]), !followsNumber(t, i) else { return nil }
-        var digits = [first]
+        var digits = String(first)
         var groups: [Int] = []
         var group = 1
         var end = i
-        while end + 1 < t.count, let next = spokenDigit(t[end + 1]), t[end].open || t[end].trail == "," {
+        while end + 1 < t.count, joins(t[end]), let next = spokenDigit(t[end + 1]) {
             if !t[end].open {
                 groups.append(group)
                 group = 0
             }
-            digits.append(next)
+            digits += String(next)
             group += 1
             end += 1
         }
         groups.append(group)
-        guard digits.count >= 3 else { return nil }
+        guard digits.count >= (codeLabels.contains(before(t, i)) ? 2 : 3) else { return nil }
         if leadingOh, groups.count > 1 { return nil }
         if t[end].open, end + 1 < t.count {
             if isMeridiem(t[end + 1]) { return nil }
-            if isNumberish(t[end + 1]) || t[end + 1].hasDigit { return .skip(end) }
+            if isNumeric(t[end + 1]) { return .skip(end) }
         }
-        let joined = digits.map(String.init).joined()
-        if digits.count == 10, groups == [10] || groups == [3, 3, 4] {
-            let phone = Array(joined)
-            return .edit(i, end, t[i].lead + String(phone[0..<3]) + "-" + String(phone[3..<6]) + "-"
-                + String(phone[6...]) + t[end].trail)
+        guard let text = grouped(digits: digits, groups: groups) else { return nil }
+        return .edit(i, end, t[i].lead + text + t[end].trail)
+    }
+
+    private static func grouped(digits: String, groups: [Int]) -> String? {
+        let all = Array(digits)
+        func part(_ range: Range<Int>) -> String { String(all[range]) }
+        if all.count == 10, groups == [10] || groups == [3, 3, 4] {
+            return [part(0..<3), part(3..<6), part(6..<10)].joined(separator: "-")
         }
-        guard groups.count == 1 else { return nil }
-        return .edit(i, end, t[i].lead + joined + t[end].trail)
+        if all.count == 11, all[0] == "1", groups == [11] || groups == [1, 3, 3, 4] || groups == [4, 3, 4] {
+            return ["1", part(1..<4), part(4..<7), part(7..<11)].joined(separator: "-")
+        }
+        if groups == [3, 4] { return [part(0..<3), part(3..<7)].joined(separator: "-") }
+        return groups.count == 1 ? digits : nil
     }
 
     private struct Cardinal {
@@ -329,135 +718,130 @@ enum SpokenNumbers {
     private enum Last { case none, unit, teen, tens, hundred, big, and }
 
     private static func year(_ t: [Token], at i: Int) -> Cardinal? {
-        guard t[i].open, i + 1 < t.count, !t[i + 1].hasDigit else { return nil }
+        guard i + 1 < t.count, t[i].open, !t[i].protected else { return nil }
         let century: Int
         switch t[i].word {
         case "nineteen": century = 19
         case "twenty": century = 20
+        case "sixteen" where yearLeads.contains(before(t, i)): century = 16
+        case "seventeen" where yearLeads.contains(before(t, i)): century = 17
+        case "eighteen" where yearLeads.contains(before(t, i)): century = 18
         default: return nil
         }
-        let j = i + 1
-        var rest: Int?
-        var end = j
-        func digit(after k: Int) -> Int? {
-            guard t[k].open, k + 1 < t.count, !t[k + 1].hasDigit, case let .digit(value)? = kind(t[k + 1].word),
-                  value > 0 else { return nil }
-            return value
+        let rest: Span
+        if let next = numberWord(t, i + 1), next.isTwoDigits, let found = oneOrTwoDigits(t, at: i + 1) {
+            rest = found
+        } else if after(t, i) == "oh", t[i + 1].open, let unit = numberWord(t, i + 2), unit.isUnit {
+            rest = Span(value: unit.value, end: i + 2)
+        } else {
+            return nil
         }
-        switch kind(t[j].word) {
-        case let .teen(value)?:
-            rest = value
-        case let .tens(value)?:
-            rest = value
-            if let unit = digit(after: j) {
-                rest = value + unit
-                end = j + 1
-            }
-        case let .tensUnit(value)?:
-            rest = value
-        default:
-            if t[j].word == "oh", let unit = digit(after: j) {
-                rest = unit
-                end = j + 1
-            }
-        }
-        guard let rest else { return nil }
-        return Cardinal(value: century * 100 + rest, end: end, words: end - i + 1, isYear: true)
+        if century < 19, t[rest.end].open, rest.end + 1 < t.count,
+           compoundUnits.contains(t[rest.end + 1].word) || isCountNoun(t, rest.end + 1) { return nil }
+        return Cardinal(value: century * 100 + rest.value, end: rest.end, words: rest.end - i + 1, isYear: true)
     }
 
     private static func cardinal(_ t: [Token], at i: Int) -> Cardinal? {
         guard i < t.count, isNumberish(t[i]) || leadsScale(t, i) else { return nil }
-        var parsed: Cardinal
-        if let year = year(t, at: i) {
-            parsed = year
-        } else {
-            let fromA = leadsScale(t, i)
-            var total = 0
-            var current = fromA ? 1 : 0
-            var last = fromA ? Last.unit : Last.none
-            var words = fromA ? 1 : 0
-            var end = i
-            var j = fromA ? i + 1 : i
-            var hasScale = false
-            var lastBig: (value: Int, word: String)?
-            var bigScales = 0
-            var ambiguous = false
-            var zero = false
-            scan: while j < t.count {
-                let token = t[j]
-                if token.hasDigit { break }
-                if token.word == "and", last == .hundred || last == .big, token.open, j + 1 < t.count,
-                   isNumberish(t[j + 1]), additive(kind(t[j + 1].word)) {
-                    last = .and
-                    j += 1
-                    continue
-                }
-                guard let found = kind(token.word) else { break }
-                let adds: Set<Last> = [.none, .hundred, .big, .and]
-                switch found {
-                case let .digit(value):
-                    if value == 0 {
-                        guard words == 0 else { ambiguous = true; break scan }
-                        zero = true
-                    } else {
-                        guard adds.contains(last) || last == .tens else { ambiguous = true; break scan }
-                        current += value
-                    }
-                    last = .unit
-                case let .teen(value), let .tens(value), let .tensUnit(value):
-                    guard adds.contains(last) else { ambiguous = true; break scan }
-                    current += value
-                    if case .tens = found { last = .tens } else if case .teen = found { last = .teen } else { last = .unit }
-                case .hundred:
-                    guard [.unit, .teen, .tens].contains(last), (1...99).contains(current) else {
-                        ambiguous = words > 0
-                        break scan
-                    }
-                    current *= 100
-                    last = .hundred
-                    hasScale = true
-                case let .big(value):
-                    guard [.unit, .teen, .tens, .hundred].contains(last), current > 0,
-                          lastBig.map({ value < $0.value }) ?? true else {
-                        ambiguous = words > 0
-                        break scan
-                    }
-                    total += current * value
-                    current = 0
-                    last = .big
-                    hasScale = true
-                    lastBig = (value, token.word)
-                    bigScales += 1
-                }
-                words += 1
-                end = j
-                j += 1
-                if zero || !token.open { break }
-            }
-            guard words > 0 else { return nil }
-            if fromA, end <= i + 1 { return nil }
-            parsed = Cardinal(value: total + current, end: end, words: words, hasScale: hasScale)
-            parsed.bigScale = last == .big ? lastBig : nil
-            parsed.bigScales = bigScales
-            parsed.ambiguous = ambiguous
-            if words == 1, case let .digit(value)? = kind(t[i].word) { parsed.single = value }
-        }
+        guard var parsed = year(t, at: i) ?? scan(t, at: i) else { return nil }
         if t[parsed.end].open, parsed.end + 1 < t.count, isNumberish(t[parsed.end + 1]) { parsed.ambiguous = true }
         if followsNumber(t, i), !t[i - 1].hasDigit { parsed.ambiguous = true }
-        if i >= 2, t[i - 1].open, t[i - 2].open, !t[i - 2].hasDigit, !t[i - 2].protected,
-           (t[i - 1].word == "and" && (t[i - 2].word == "hundred" || bigWords[t[i - 2].word] != nil))
-            || (t[i - 1].word == "point" && kind(t[i - 2].word) != nil) {
-            parsed.ambiguous = true
+        if i >= 2, t[i - 1].open, t[i - 2].open, !t[i - 2].hasDigit, !t[i - 2].protected {
+            let link = t[i - 1].word
+            let first = t[i - 2].word
+            if link == "and", first == "hundred" || bigWords[first] != nil, !endsBetween(t, i - 2) { parsed.ambiguous = true }
+            if link == "point", number(of: first) != nil { parsed.ambiguous = true }
         }
         return parsed
     }
 
-    private static func additive(_ kind: Kind?) -> Bool {
-        switch kind {
-        case let .digit(value)?: value > 0
-        case .teen?, .tens?, .tensUnit?: true
-        default: false
+    private static func splitsBetween(_ t: [Token], from start: Int, and: Int) -> Bool {
+        guard before(t, start) == "between" else { return false }
+        var k = and + 1
+        while k < t.count, isNumberish(t[k]), t[k].open { k += 1 }
+        return k >= t.count || t[k].word != "and"
+    }
+
+    private static func endsBetween(_ t: [Token], _ last: Int) -> Bool {
+        var start = last
+        while start > 0, t[start - 1].open, isNumberish(t[start - 1]) { start -= 1 }
+        return before(t, start) == "between"
+    }
+
+    private static func scan(_ t: [Token], at i: Int) -> Cardinal? {
+        let fromA = leadsScale(t, i)
+        let adding: Set<Last> = [.none, .hundred, .big, .and]
+        let small: Set<Last> = [.unit, .teen, .tens]
+        var total = 0
+        var current = fromA ? 1 : 0
+        var last = fromA ? Last.unit : Last.none
+        var words = fromA ? 1 : 0
+        var end = i
+        var hasScale = false
+        var lastBig: (value: Int, word: String)?
+        var bigScales = 0
+        var ambiguous = false
+        var j = fromA ? i + 1 : i
+        while j < t.count {
+            let token = t[j]
+            if token.word == "and", last == .hundred || last == .big, token.open, let joined = numberWord(t, j + 1),
+               !joined.isScale, joined.value > 0, !splitsBetween(t, from: i, and: j) {
+                last = .and
+                j += 1
+                continue
+            }
+            guard let found = numberWord(t, j) else { break }
+            let zero = found.kind == .digit && found.value == 0
+            let fits: Bool
+            switch found.kind {
+            case .digit:
+                fits = zero ? words == 0 : adding.contains(last) || last == .tens
+            case .hundred:
+                fits = small.contains(last) && (1...99).contains(current)
+            case .big:
+                let descends = lastBig.map { found.value < $0.value } ?? true
+                fits = (small.contains(last) || last == .hundred) && current > 0 && descends
+            case .teen, .tens, .tensUnit:
+                fits = adding.contains(last)
+            }
+            guard fits else {
+                ambiguous = words > 0
+                break
+            }
+            switch found.kind {
+            case .hundred:
+                current *= 100
+                last = .hundred
+                hasScale = true
+            case .big:
+                total += current * found.value
+                current = 0
+                last = .big
+                hasScale = true
+                lastBig = (found.value, token.word)
+                bigScales += 1
+            case .tens:
+                current += found.value
+                last = .tens
+            case .teen:
+                current += found.value
+                last = .teen
+            case .digit, .tensUnit:
+                current += found.value
+                last = .unit
+            }
+            words += 1
+            end = j
+            j += 1
+            if zero || !token.open { break }
         }
+        guard words > 0, !fromA || end > i + 1 else { return nil }
+        var parsed = Cardinal(value: total + current, end: end, words: words, hasScale: hasScale)
+        parsed.bigScale = last == .big ? lastBig : nil
+        parsed.bigScales = bigScales
+        parsed.ambiguous = ambiguous
+        if words == 1, let only = number(of: t[i].word), only.kind == .digit { parsed.single = only.value }
+        return parsed
     }
 
     private static func clusterEnd(_ t: [Token], from i: Int) -> Int {
@@ -486,19 +870,18 @@ enum SpokenNumbers {
     }
 
     private static func decimal(_ t: [Token], after number: Cardinal, from i: Int) -> (text: String, end: Int, ambiguous: Bool)? {
-        guard !number.isYear, number.bigScale == nil, t[number.end].open, number.end + 2 < t.count,
-              t[number.end + 1].word == "point", t[number.end + 1].open, !t[number.end + 1].hasDigit else { return nil }
-        if number.value == 1, number.words == 1, i > 0,
-           ["at", "some", "that", "this", "any", "the", "one", "a"].contains(t[i - 1].word) { return nil }
+        guard !number.isYear, number.bigScale == nil, after(t, number.end) == "point",
+              !after(t, number.end, 2).isEmpty else { return nil }
+        if number.value == 1, number.words == 1, notDecimalLeads.contains(before(t, i)) { return nil }
         var text = String(number.value)
         var end = number.end
         var points = 0
         var j = number.end + 1
-        while j + 1 < t.count, t[end].open, t[j].word == "point", t[j].open, !t[j].hasDigit {
+        while j + 1 < t.count, t[end].open, t[j].word == "point", t[j].open {
             var digits = ""
             var k = j + 1
-            if let pair = twoDigits(t, at: k) {
-                digits = pair.text
+            if let next = numberWord(t, k), next.isTwoDigits, let pair = oneOrTwoDigits(t, at: k) {
+                digits = String(pair.value)
                 end = pair.end
                 k = pair.end + 1
             } else {
@@ -515,8 +898,7 @@ enum SpokenNumbers {
             j = k
         }
         guard points > 0 else { return nil }
-        if points == 1, t[end].open, end + 1 < t.count, let big = bigWords[t[end + 1].word], big >= 1_000_000,
-           !t[end + 1].hasDigit {
+        if points == 1, let big = bigWords[after(t, end)], big >= 1_000_000 {
             text += " " + t[end + 1].word
             end += 1
         }
@@ -524,117 +906,206 @@ enum SpokenNumbers {
         return (text, end, ambiguous)
     }
 
-    private static func twoDigits(_ t: [Token], at k: Int) -> (text: String, end: Int)? {
-        guard k < t.count, !t[k].hasDigit, !t[k].protected else { return nil }
-        switch kind(t[k].word) {
-        case let .teen(value)?, let .tensUnit(value)?:
-            return (String(value), k)
-        case let .tens(value)?:
-            if t[k].open, k + 1 < t.count, !t[k + 1].hasDigit, !t[k + 1].protected,
-               case let .digit(unit)? = kind(t[k + 1].word), unit > 0 {
-                return (String(value + unit), k + 1)
-            }
-            return (String(value), k)
-        default:
-            return nil
-        }
-    }
-
     private static func number(_ t: [Token], at i: Int, forced: Bool) -> Outcome {
         guard i < t.count, isNumberish(t[i]) || leadsScale(t, i) else { return .none }
         if let time = clockTime(t, at: i) { return time }
         guard let number = cardinal(t, at: i) else { return .none }
         if number.ambiguous { return .skip(clusterEnd(t, from: i)) }
-        var text = written(number)
+        var text = t[i].lead + written(number)
         var end = number.end
         var isDecimal = false
         if let point = decimal(t, after: number, from: i) {
             if point.ambiguous { return .skip(clusterEnd(t, from: point.end)) }
-            text = point.text
+            text = t[i].lead + point.text
             end = point.end
             isDecimal = true
         }
-        let lead = t[i].lead
+        let trail = t[end].trail
         let next = end + 1
         let open = t[end].open && next < t.count
         if open, t[next].hasDigit { return .skip(end) }
         if i > 0, t[i - 1].open, t[i - 1].hasDigit { return .skip(end) }
-        if !forced, isName(t, from: i, to: end) { return .skip(end) }
+        let single = isDecimal ? nil : number.single
         let plain = !isDecimal && !number.isYear && !number.hasScale
-        if open, !forced, ["minus", "plus", "times", "over", "equals"].contains(t[next].word), t[next].open,
-           next + 1 < t.count, isNumberish(t[next + 1]) {
-            var last = clusterEnd(t, from: next + 1)
-            if t[last].open, last + 2 < t.count, ["is", "equals", "makes"].contains(t[last + 1].word), t[last + 1].open,
-               isNumberish(t[last + 2]) {
-                last = clusterEnd(t, from: last + 2)
+        if !forced {
+            if isName(t, from: i, to: end) || (single != nil && isSingleName(t, from: i, to: end)) { return .skip(end) }
+            if plain, isClockPhrase(t, i) { return .skip(end) }
+            if open, plain, !pronounLeads.contains(before(t, i)), let second = ratioSecond(t, after: end),
+               Self.number(t, at: second, forced: false).isEdit(at: second) {
+                return .edit(i, end, text)
             }
-            return .skip(last)
-        }
-        if open, !forced, plain, let second = ratioSecond(t, after: end),
-           case let .edit(first, _, _) = Self.number(t, at: second, forced: false), first == second {
-            return .edit(i, end, lead + text)
-        }
-        if !forced, plain, number.value <= 11, i >= 2, ["foot", "feet"].contains(t[i - 1].word), t[i - 1].open,
-           t[i - 2].open, t[i - 2].hasDigit || height(t, at: i - 2) {
-            return .edit(i, end, lead + text + t[end].trail)
+            if plain, number.value <= 11, ["foot", "feet"].contains(before(t, i)), !before(t, i, 2).isEmpty,
+               t[i - 2].hasDigit || isHeight(t, at: i - 2) {
+                return .edit(i, end, text + trail)
+            }
         }
         if open {
             let word = t[next].word
-            if word == "percent" { return .edit(i, next, lead + text + "%" + t[next].trail) }
-            if word == "per", t[next].open, next + 1 < t.count, t[next + 1].word == "cent" {
-                return .edit(i, next + 1, lead + text + "%" + t[next + 1].trail)
-            }
+            if word == "percent" { return .edit(i, next, text + "%" + t[next].trail) }
+            if word == "per", after(t, end, 2) == "cent" { return .edit(i, next + 1, text + "%" + t[next + 1].trail) }
             if word == "dollar" || word == "dollars" {
-                return money(t, at: i, amount: text, isDecimal: isDecimal, dollars: next)
+                let amount = String(text.dropFirst(t[i].lead.count))
+                return money(t, at: i, amount: amount, isDecimal: isDecimal, dollars: next)
             }
-            if isOrdinal(word) { return .skip(next) }
+            if plain, number.value < 1000, word == "k" || t[next].core == "D" {
+                return .edit(i, next, text + t[next].core.uppercased() + t[next].trail)
+            }
+            let isSeconds = word == "second" && (single ?? 0) >= 2
+            if isOrdinal(word), !isSeconds { return .skip(next) }
             if plain, (1...12).contains(number.value), isMeridiem(t[next]) || word == "o'clock" || word == "o’clock" {
-                return .edit(i, end, lead + text)
+                return .edit(i, end, text)
             }
-            if !forced, plain, number.value < 100, let range = range(t, number, at: i, end: end, text: lead + text) {
-                return range
+            if !forced, plain, number.value < 100, let outcome = range(t, number, at: i, text: text) {
+                return outcome
             }
-            if isCountNoun(t, next) {
-                if forced || !plain || number.value >= 10 { return .edit(i, end, lead + text) }
-                if let single = number.single {
-                    let possessive = i > 0 && ["my", "your", "his", "her", "our", "their"].contains(t[i - 1].word)
-                    if single >= 2, !(word == "cents" && possessive), isMeasure(t, next) { return .edit(i, end, lead + text) }
-                    if single == 1, oneUnits.contains(word) { return .edit(i, end, lead + text) }
-                }
-                return .skip(end)
-            }
-            if fractions.contains(word) || decades.contains(word) { return .skip(end) }
-            if word == "and", next + 2 < t.count, t[next + 1].word == "a", fractions.contains(t[next + 2].word) {
+            let isHalves = fractions.contains(word) && !(word == "quarters" && single == 2)
+            if isHalves || decades.contains(word) { return .skip(end) }
+            if word == "and", fractions.contains(after(t, end, 3)), after(t, end, 2) == "a" || numericAfter(t, end, 2) {
                 return .skip(end)
             }
         }
-        if forced || !plain || number.value >= 10 { return .edit(i, end, lead + text + t[end].trail) }
-        return .skip(end)
+        guard !forced, let value = single else { return .edit(i, end, text + trail) }
+        let isNumeral: Bool
+        switch value {
+        case 0: isNumeral = zeroIsNumeral(t, i)
+        case 1: isNumeral = oneIsNumeral(t, i)
+        default: isNumeral = !keepsWord(t, i, value)
+        }
+        return isNumeral ? Outcome.edit(i, end, text + trail) : Outcome.skip(end)
+    }
+
+    private static func isClockPhrase(_ t: [Token], _ i: Int) -> Bool {
+        let from = before(t, i, 2)
+        switch before(t, i) {
+        case "past": return from == "quarter" || from == "half" || numericBefore(t, i, 2)
+        case "to", "till", "after": return from == "quarter"
+        default: return false
+        }
+    }
+
+    private static func keepsWord(_ t: [Token], _ i: Int, _ value: Int) -> Bool {
+        let lead = before(t, i)
+        let next = after(t, i)
+        if lead == "no" { return true }
+        if determiners.contains(lead), !nounFollows(t, i) {
+            let isShare = before(t, i, 2) == "of" && numericBefore(t, i, 3)
+            if !isShare { return true }
+        }
+        if possessives.contains(lead), next == "cents" { return true }
+        if lead == "or", !numericBefore(t, i, 2), ["a", "an", "one", "another"].contains(before(t, i, 3)) { return true }
+        if value == 2, lead == "in" || lead == "into", next.isEmpty { return true }
+        if next == "by", after(t, i, 2) == t[i].word { return true }
+        return lead == "by" && before(t, i, 2) == t[i].word
+    }
+
+    private static func nounFollows(_ t: [Token], _ i: Int) -> Bool {
+        for ahead in 1...3 {
+            let word = after(t, i, ahead)
+            if word.isEmpty || t[i + ahead].hasDigit || nounStops.contains(word) { return false }
+            if ahead == 1, units.contains(word) || compoundUnits.contains(word) || word == "quarters" || word == "times" {
+                return true
+            }
+            if isPlural(t, i + ahead) { return true }
+        }
+        return false
+    }
+
+    private static func continuesLabel(_ t: [Token], _ i: Int) -> Bool {
+        let next = after(t, i)
+        if next.isEmpty { return true }
+        guard labelFollowers.contains(next) else { return false }
+        let beyond = after(t, i, 2)
+        if next == "of" { return !onePeople.contains(beyond) }
+        return !((next == "has" || next == "needs") && beyond == "to")
+    }
+
+    private static func isLabelled(_ t: [Token], _ i: Int) -> Bool {
+        let label = before(t, i)
+        guard !label.isEmpty else { return false }
+        if labels.contains(label), continuesLabel(t, i) { return true }
+        if pluralLabels.contains(label) {
+            let linked = ["and", "or", "to", "through"].contains(after(t, i)) && numericAfter(t, i, 2)
+            return linked || commaNumber(t, i)
+        }
+        guard labels.contains(label) || echoedLabels.contains(label) else { return false }
+        return (1..<t.count).contains { k in
+            k != i && t[k - 1].open && t[k - 1].word == label && isNumeric(t[k])
+        }
+    }
+
+    private static func commaNumber(_ t: [Token], _ i: Int) -> Bool {
+        t[i].trail == "," && i + 1 < t.count && isNumeric(t[i + 1])
+    }
+
+    private static func isLinked(_ t: [Token], _ i: Int) -> Bool {
+        let lead = before(t, i)
+        let next = after(t, i)
+        let word = t[i].word
+        let first = before(t, i, 2)
+        if numericBefore(t, i, 2) {
+            if operators.contains(lead) || lead == "equals" || (lead == "by" && first != word) { return true }
+            if lead == "is" || lead == "makes", operators.contains(before(t, i, 3)), numericBefore(t, i, 4) { return true }
+            let links = ["to", "through", "or"].contains(lead) || (lead == "and" && before(t, i, 3) == "between")
+            if links, first != word, next != "of", continuesLabel(t, i) { return true }
+        }
+        if numericAfter(t, i, 2) {
+            if operators.contains(next) || (next == "by" && after(t, i, 2) != word) { return true }
+            let links = ["to", "through", "or"].contains(next) || (next == "and" && lead == "between")
+            if links, t[i + 2].hasDigit, !pronounLeads.contains(lead) { return true }
+        }
+        if !t[i].open || i + 1 == t.count, i > 0, t[i - 1].trail == ",", isNumeric(t[i - 1]) { return true }
+        return commaNumber(t, i) && !pronounLeads.contains(lead)
+    }
+
+    private static func oneIsNumeral(_ t: [Token], _ i: Int) -> Bool {
+        let lead = before(t, i)
+        let next = after(t, i)
+        if oneUnits.contains(next) || (next == "minute" && minuteLeads.contains(lead)) { return true }
+        if lead == "at", clockDays.contains(next) { return true }
+        if isLabelled(t, i) || isLinked(t, i) { return true }
+        if next == "and", numericAfter(t, i, 2), ["", "are", "were"].contains(after(t, i, 3)), !pronounLeads.contains(lead) {
+            return true
+        }
+        guard t[i].startsSentence, t[i].trail == "," || t[i].trail == ":" else { return false }
+        return ((i + 1)..<t.count).contains { k in
+            (t[k].word == "two" || t[k].word == "2") && t[k].trail == t[i].trail
+                && (t[k].startsSentence || t[k - 1].trail == ",")
+        }
+    }
+
+    private static func zeroIsNumeral(_ t: [Token], _ i: Int) -> Bool {
+        let next = after(t, i)
+        if !next.isEmpty, isCountNoun(t, i + 1) { return true }
+        if isLabelled(t, i) || isLinked(t, i) { return true }
+        return zeroLeads.contains(before(t, i)) && (next.isEmpty || zeroFollowers.contains(next))
     }
 
     private static func ratioSecond(_ t: [Token], after end: Int) -> Int? {
-        func word(_ k: Int) -> String? { k < t.count && t[k].open ? t[k].word : nil }
-        var k = end + 1
-        if word(k) == "times" { k += 1 }
-        if word(k) == "in", k == end + 1 {
-            k += 1
-        } else if word(k) == "out", word(k + 1) == "of" {
-            k += 2
+        let skipped = after(t, end) == "times" ? 1 : 0
+        let ahead: Int
+        if after(t, end) == "in" {
+            ahead = 2
+        } else if after(t, end, skipped + 1) == "out", after(t, end, skipped + 2) == "of" {
+            ahead = skipped + 3
         } else {
             return nil
         }
-        return k < t.count && isNumberish(t[k]) ? k : nil
+        guard !after(t, end, ahead).isEmpty, isNumberish(t[end + ahead]) else { return nil }
+        if ahead == 2, let second = cardinal(t, at: end + 2), timeNouns.contains(after(t, second.end)) { return nil }
+        return end + ahead
     }
 
-    private static func height(_ t: [Token], at k: Int) -> Bool {
+    private static func isHeight(_ t: [Token], at k: Int) -> Bool {
         guard let feet = cardinal(t, at: k), !feet.ambiguous, feet.end == k, let value = feet.single else { return false }
         return value >= 2
     }
 
-    private static func range(_ t: [Token], _ first: Cardinal, at i: Int, end: Int, text: String) -> Outcome? {
+    private static func range(_ t: [Token], _ first: Cardinal, at i: Int, text: String) -> Outcome? {
+        let end = first.end
         let link = end + 1
         let word = t[link].word
-        let between = word == "and" && i > 0 && t[i - 1].word == "between"
+        let lead = before(t, i)
+        let between = word == "and" && lead == "between"
         guard ["to", "through", "or", "past"].contains(word) || between, t[link].open,
               let second = cardinal(t, at: link + 1), !second.ambiguous else { return nil }
         var secondEnd = second.end
@@ -643,57 +1114,38 @@ enum SpokenNumbers {
             secondEnd = point.end
             secondPlain = false
         }
+        if word == "past" { return .skip(secondEnd) }
         guard secondPlain else {
-            let endsWithScale = t[secondEnd].word == "hundred" || bigWords[t[secondEnd].word] != nil
-            if word == "past" || (endsWithScale && (word == "or" || first.value >= 2)) { return .skip(secondEnd) }
-            return .edit(i, end, text)
+            let scale = t[secondEnd].word == "hundred" ? 100 : bigWords[t[secondEnd].word] ?? 0
+            let shares = scale > 0 && (word == "or" || (first.value >= 2 && second.value / scale > first.value))
+            return shares ? Outcome.skip(secondEnd) : Outcome.edit(i, end, text)
         }
-        let after = secondEnd + 1 < t.count && t[secondEnd].open ? t[secondEnd + 1].word : ""
-        let percent = after == "percent" || (after == "per" && secondEnd + 2 < t.count && t[secondEnd + 2].word == "cent")
-        let unitAfter = t[secondEnd].open && (isCountNoun(t, secondEnd + 1) || percent)
-        let small = first.value < 10 && second.value < 10
-        let measured = percent || (secondEnd + 1 < t.count && isMeasure(t, secondEnd + 1))
-        if word == "past" || !unitAfter || (word == "or" && first.single == 1) || (small && !measured) {
-            return .skip(secondEnd)
-        }
+        if first.single == 1, second.value == 1 || (pronounLeads.contains(lead) && lead != "the") { return .skip(secondEnd) }
+        if second.single == 1, !continuesLabel(t, secondEnd) { return nil }
+        let measured = t[secondEnd].open && secondEnd + 1 < t.count
+            && (isCountNoun(t, secondEnd + 1) || rangeNouns.contains(t[secondEnd + 1].word))
+        let descends = first.value > second.value && second.value <= 12
+        if word == "to", descends, !measured, [5, 10, 20, 25].contains(first.value) { return .skip(secondEnd) }
         return .edit(i, end, text)
     }
 
+    private static func clockParts(_ t: [Token], at i: Int) -> Written? {
+        guard let hour = numberWord(t, i), (1...12).contains(hour.value), t[i].open, !followsNumber(t, i) else { return nil }
+        let minutes: Span
+        if let next = numberWord(t, i + 1), next.isTwoDigits, let found = oneOrTwoDigits(t, at: i + 1), found.value < 60 {
+            minutes = found
+        } else if after(t, i) == "oh", t[i + 1].open, let unit = numberWord(t, i + 2), unit.isUnit {
+            minutes = Span(value: unit.value, end: i + 2)
+        } else {
+            return nil
+        }
+        return Written(text: "\(hour.value):" + (minutes.value < 10 ? "0" : "") + "\(minutes.value)", end: minutes.end)
+    }
+
     private static func clockTime(_ t: [Token], at i: Int) -> Outcome? {
-        guard i + 2 < t.count, t[i].open, t[i + 1].open, !t[i + 1].hasDigit else { return nil }
-        let hour: Int
-        switch kind(t[i].word) {
-        case let .digit(value)? where value > 0: hour = value
-        case let .teen(value)? where value <= 12: hour = value
-        default: return nil
-        }
-        var minutes: Int?
-        var end = i + 1
-        let unit: Int? = {
-            guard i + 2 < t.count, !t[i + 2].hasDigit, case let .digit(value)? = kind(t[i + 2].word), value > 0 else {
-                return nil
-            }
-            return value
-        }()
-        switch kind(t[i + 1].word) {
-        case let .teen(value)?:
-            minutes = value
-        case let .tens(value)? where value <= 50:
-            minutes = value
-            if let unit {
-                minutes = value + unit
-                end = i + 2
-            }
-        case let .tensUnit(value)? where value < 60:
-            minutes = value
-        default:
-            if t[i + 1].word == "oh", let unit {
-                minutes = unit
-                end = i + 2
-            }
-        }
-        guard let minutes, t[end].open, end + 1 < t.count, isMeridiem(t[end + 1]) else { return nil }
-        return .edit(i, end, t[i].lead + "\(hour):" + (minutes < 10 ? "0" : "") + "\(minutes)")
+        guard let time = clockParts(t, at: i), t[time.end].open, time.end + 1 < t.count,
+              isMeridiem(t[time.end + 1]) else { return nil }
+        return .edit(i, time.end, t[i].lead + time.text)
     }
 
     private static func isMeridiem(_ token: Token) -> Bool {
@@ -709,10 +1161,9 @@ enum SpokenNumbers {
         }
         if !isDecimal, !written.contains(" "), t[dollars].open {
             var j = dollars + 1
-            if j < t.count, t[j].word == "and", t[j].open { j += 1 }
+            if after(t, dollars) == "and", t[j].open { j += 1 }
             if let cents = cardinal(t, at: j), !cents.ambiguous, !cents.isYear, !cents.hasScale,
-               (1...99).contains(cents.value), t[cents.end].open, cents.end + 1 < t.count,
-               ["cents", "cent"].contains(t[cents.end + 1].word) {
+               (1...99).contains(cents.value), ["cents", "cent"].contains(after(t, cents.end)) {
                 written += "." + (cents.value < 10 ? "0" : "") + "\(cents.value)"
                 end = cents.end + 1
             }
@@ -724,20 +1175,11 @@ enum SpokenNumbers {
         guard k < t.count, !t[k].hasDigit, !t[k].core.isEmpty else { return false }
         let word = t[k].word
         if units.contains(word) { return true }
-        if bridges.contains(word), t[k].open { return isPlural(t, k + 1) }
-        return isPlural(t, k)
-    }
-
-    private static func isMeasure(_ t: [Token], _ k: Int) -> Bool {
-        let word = t[k].word
-        if units.contains(word) || measures.contains(word) { return true }
-        guard bridges.contains(word), t[k].open, k + 1 < t.count else { return false }
-        return measures.contains(t[k + 1].word)
+        return bridges.contains(word) && t[k].open ? isPlural(t, k + 1) : isPlural(t, k)
     }
 
     private static func isPlural(_ t: [Token], _ k: Int) -> Bool {
-        guard k < t.count, !t[k].hasDigit, t[k].core.first?.isLowercase == true,
-              t[k].core.allSatisfy(\.isLetter) else { return false }
+        guard k < t.count, t[k].core.first?.isLowercase == true, t[k].core.allSatisfy(\.isLetter) else { return false }
         let word = t[k].word
         if irregularPlurals.contains(word) { return true }
         guard word.count >= 3, word.hasSuffix("s"), !notPlural.contains(word), !fractions.contains(word),

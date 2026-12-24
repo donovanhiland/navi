@@ -69,7 +69,7 @@ import Testing
         XCTAssertEqual(lists("Dash, eggs. Dash, milk."), "- Eggs\n- Milk")
         XCTAssertEqual(
             lists("Dear Sam, new line, thanks for the help, new paragraph see you soon."),
-            "Dear Sam\nthanks for the help\n\nsee you soon."
+            "Dear Sam,\nthanks for the help\n\nsee you soon."
         )
         XCTAssertEqual(lists("Shopping new line bullet eggs new line bullet milk"), "Shopping\n- Eggs\n- Milk")
     }

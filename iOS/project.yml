@@ -58,6 +58,12 @@ targets:
         group: Dictation
       - path: ../Packages/NaviDictation/Sources/NaviDictation/Formatting/DictationFormatter.swift
         group: Dictation
+      - path: ../Packages/NaviDictation/Sources/NaviDictation/Formatting/FollowingList.swift
+        group: Dictation
+      - path: ../Packages/NaviDictation/Sources/NaviDictation/Formatting/SentencePolish.swift
+        group: Dictation
+      - path: ../Packages/NaviDictation/Sources/NaviDictation/Formatting/Series.swift
+        group: Dictation
       - path: ../Packages/NaviDictation/Sources/NaviDictation/Formatting/SpokenDomains.swift
         group: Dictation
       - path: ../Packages/NaviDictation/Sources/NaviDictation/Formatting/SpokenLists.swift

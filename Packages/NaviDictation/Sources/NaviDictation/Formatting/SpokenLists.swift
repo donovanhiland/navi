@@ -100,6 +100,12 @@ enum SpokenLists {
             tokens.indices.contains(end) && !tokens[end].isWord ? tokens[end].text : ""
         }
 
+        func markFollows(_ end: Int) -> Bool {
+            let separator = self.separator(at: end)
+            guard let mark = separator.first, ",:.)".contains(mark) else { return false }
+            return separator.dropFirst().first?.isWhitespace ?? (end + 1 >= tokens.count)
+        }
+
         func number(at index: Int) -> Int? {
             guard isWord(index) else { return nil }
             let word = tokens[index].folded
@@ -117,9 +123,12 @@ enum SpokenLists {
         var sawWord = false
         while index < tokens.count {
             if tokens[index].isWord, sawWord, let (breaks, end) = lineBreak(at: index, words) {
+                var hadComma = false
                 while let last = out.last, last == " " || last == "\t" || last == "," || last == ";" {
+                    hadComma = hadComma || last == ","
                     out.removeLast()
                 }
+                if keepsComma(after: out, hadComma: hadComma, table) { out += "," }
                 out += breaks
                 index = end
                 if index < tokens.count, !tokens[index].isWord {
@@ -135,10 +144,21 @@ enum SpokenLists {
         return out
     }
 
+    private static func keepsComma(after output: String, hadComma: Bool, _ table: Table) -> Bool {
+        let line = String(output.reversed().prefix { $0 != "\n" }.reversed())
+        guard let last = line.last, last.isLetter || last.isNumber else { return false }
+        let words = tokenize(line).filter(\.isWord).map(\.folded)
+        guard let first = words.first else { return false }
+        if words.count == 2 || words.count == 3, table.greetings.contains(first) { return hadComma || words.count == 2 }
+        return hadComma && words.count <= 3 && table.signOffs.contains(first)
+    }
+
     private static func lineBreak(at index: Int, _ words: Words) -> (String, Int)? {
         for (phrase, breaks) in words.table.breaks {
             guard let end = words.phrase(phrase, at: index) else { continue }
-            if let previous = words.previousWord(before: index), words.table.determiners.contains(previous) { return nil }
+            if let previous = words.previousWord(before: index), words.table.determiners.contains(previous) || previous == "brand" {
+                return nil
+            }
             if let next = words.nextWord(after: end), words.table.breakFollowers.contains(next) { return nil }
             return (breaks, end)
         }
@@ -189,16 +209,12 @@ enum SpokenLists {
         }
         if table.keywords.contains(word), words.spacesOnly(index + 1), let value = words.number(at: index + 2),
            words.startsClause(index) {
+            if let next = words.nextWord(after: index + 3), table.keywordFollowers.contains(next) { return nil }
             return Marker(family: .keyword(word), value: value, start: index, end: index + 3)
         }
-        for (phrase, strict) in table.bullets {
+        for (phrase, placement) in table.bullets {
             guard let end = words.phrase(phrase, at: index) else { continue }
-            let previous = words.previousWord(before: index)
-            let starts = words.startsClause(index)
-                || (!strict && !(previous.map(table.determiners.contains) ?? false))
-            if !starts { return nil }
-            if let next = words.nextWord(after: end), table.bulletFollowers.contains(next) { return nil }
-            return Marker(family: .bullet, value: 1, start: index, end: end)
+            return bullet(at: index, end: end, placement, words)
         }
         if let value = table.ordinal(word), words.startsClause(index) {
             if words.spacesOnly(index + 1), words.phrase(table.ofAll, at: index + 2) != nil {
@@ -208,12 +224,26 @@ enum SpokenLists {
             return Marker(family: .ordinal, value: value, start: index, end: index + 1)
         }
         if let value = words.number(at: index), words.startsClause(index) {
-            let separator = words.separator(at: index + 1)
-            guard let mark = separator.first, ",:.)".contains(mark),
-                  separator.dropFirst().first?.isWhitespace ?? (index + 2 >= words.tokens.count) else { return nil }
+            guard words.markFollows(index + 1) else { return nil }
             return Marker(family: .cardinal, value: value, start: index, end: index + 1)
         }
         return nil
+    }
+
+    private static func bullet(at index: Int, end: Int, _ placement: Placement, _ words: Words) -> Marker? {
+        let table = words.table
+        let previous = words.previousWord(before: index)
+        let blocked = previous.map { table.determiners.contains($0) || table.bulletBlockers.contains($0) } ?? false
+        guard words.startsClause(index) || (placement == .anywhere && !blocked) else { return nil }
+        if placement == .marked, !words.markFollows(end) { return nil }
+        if let next = words.nextWord(after: end), table.bulletFollowers.contains(next) { return nil }
+        if words.spacesOnly(end), words.number(at: end + 1) != nil {
+            let past = end + 2
+            if words.markFollows(past) { return Marker(family: .bullet, value: 1, start: index, end: past) }
+            guard let after = words.nextWord(after: past), !table.connectors.contains(after),
+                  !table.alternatives.contains(after), !table.bulletFollowers.contains(after) else { return nil }
+        }
+        return Marker(family: .bullet, value: 1, start: index, end: end)
     }
 
     private static func lists(_ markers: [Marker]) -> [[Marker]] {
@@ -253,10 +283,16 @@ enum SpokenLists {
         guard let last = run.last else { return nil }
 
         var itemsEnd = tokens.count
+        var tailStart = tokens.count
         var tailBreak = "\n"
         var sawWord = false
         for index in last.end..<tokens.count {
             if tokens[index].isWord {
+                if sawWord, let end = listEnd(at: index, words) {
+                    itemsEnd = index - 1
+                    tailStart = end + (words.isWord(end) ? 0 : 1)
+                    break
+                }
                 sawWord = true
                 continue
             }
@@ -264,6 +300,7 @@ enum SpokenLists {
             let separator = tokens[index].text
             if separator.contains("\n") || endsSentence(separator, after: tokens[index - 1].folded) {
                 itemsEnd = index
+                tailStart = listEnd(at: index + 1, words).map { $0 + 1 } ?? index + 1
                 tailBreak = separator.contains("\n\n") ? "\n\n" : "\n"
                 break
             }
@@ -282,36 +319,46 @@ enum SpokenLists {
             items.append(item)
         }
 
-        var output = ""
-        let leadIn = joined(tokens[..<run[0].start])
-        let leadTrimmed = String(leadIn.reversed().drop { $0 == " " || $0 == "\t" }.reversed())
-        if leadTrimmed.hasSuffix("\n") {
-            output = leadTrimmed
-        } else {
-            var lead = stripTrailingConnectors(leadIn.trimmingCharacters(in: .whitespacesAndNewlines), table)
-            while let mark = lead.last, ",;-–—".contains(mark) {
-                lead.removeLast()
-                lead = lead.trimmingCharacters(in: .whitespaces)
-            }
-            if let mark = lead.last {
-                if mark.isLetter || mark.isNumber { lead += ":" }
-                output = lead + "\n"
-            }
-        }
-
+        var output = lead(joined(tokens[..<run[0].start]), table)
         let isBullet = run[0].family == .bullet
         output += items.enumerated()
             .map { isBullet ? "- " + $0.element : "\($0.offset + 1). " + $0.element }
             .joined(separator: "\n")
 
-        if itemsEnd < tokens.count {
-            let tail = joined(tokens[(itemsEnd + 1)...]).trimmingCharacters(in: .whitespacesAndNewlines)
+        if tailStart < tokens.count {
+            let tail = joined(tokens[tailStart...]).trimmingCharacters(in: .whitespacesAndNewlines)
             if !tail.isEmpty {
                 output += tailBreak + listing(tail, table)
             }
         }
         return output
     }
+
+    private static func listEnd(at index: Int, _ words: Words) -> Int? {
+        let table = words.table
+        for phrase in table.listEnds {
+            guard let end = words.phrase(phrase, at: index) else { continue }
+            if let previous = words.previousWord(before: index),
+               table.determiners.contains(previous) || table.listEndBlockers.contains(previous) { return nil }
+            if let next = words.nextWord(after: end), table.listEndFollowers.contains(next) { return nil }
+            return end
+        }
+        return nil
+    }
+
+    private static func lead(_ text: String, _ table: Table) -> String {
+        let trimmed = String(text.reversed().drop { $0 == " " || $0 == "\t" }.reversed())
+        if trimmed.hasSuffix("\n") { return trimmed }
+        var lead = stripTrailingConnectors(text.trimmingCharacters(in: .whitespacesAndNewlines), table)
+        while let mark = lead.last, ",;-–—".contains(mark) {
+            lead.removeLast()
+            lead = lead.trimmingCharacters(in: .whitespaces)
+        }
+        guard let mark = lead.last else { return "" }
+        return lead + (mark.isLetter || mark.isNumber ? ":\n" : "\n")
+    }
+
+    static func item(_ raw: String) -> String { cleanItem(raw, .english) }
 
     private static let abbreviations: Set<String> = [
         "mr", "mrs", "ms", "dr", "st", "jr", "sr", "prof", "vs", "etc", "inc", "ltd", "approx", "sra", "dra", "ud", "uds",
@@ -352,12 +399,16 @@ enum SpokenLists {
     }
 
     private static func capitalizingFirstWord(_ text: String) -> String {
-        guard let first = text.firstIndex(where: \.isLetter) else { return text }
+        guard let first = text.firstIndex(where: { $0.isLetter || $0.isNumber }), text[first].isLetter else { return text }
         let word = text[first...].prefix { !$0.isWhitespace }
         if word.contains("@") || word.dropFirst().contains(where: \.isUppercase) { return text }
         var result = text
         result.replaceSubrange(first...first, with: String(text[first]).uppercased())
         return result
+    }
+
+    private enum Placement {
+        case anywhere, clauseStart, marked
     }
 
     private struct Table {
@@ -374,8 +425,15 @@ enum SpokenLists {
         let finals: [([String], Bool)]
         let cardinals: [String: Int]
         let keywords: Set<String>
-        let bullets: [([String], Bool)]
+        let keywordFollowers: Set<String>
+        let bullets: [([String], Placement)]
+        let bulletBlockers: Set<String>
         let bulletFollowers: Set<String>
+        let listEnds: [[String]]
+        let listEndBlockers: Set<String>
+        let listEndFollowers: Set<String>
+        let greetings: Set<String>
+        let signOffs: Set<String>
 
         func ordinal(_ word: String) -> Int? {
             if let value = ordinals[word] { return value }
@@ -420,7 +478,8 @@ enum SpokenLists {
                 "on", "at", "and", "or", "is", "was", "came", "come", "served", "last", "of", "string", "fiddle",
                 "semester", "term", "born", "child", "son", "daughter", "baby", "wife", "husband", "job", "line",
                 "generation", "step", "steps", "officer", "lieutenant", "amendment", "street", "avenue", "best",
-                "most", "largest", "biggest", "point", "points",
+                "most", "largest", "biggest", "point", "points", "bullet", "bullets", "item", "items", "reason", "reasons",
+                "question", "option", "priority", "paragraph", "sentence", "section",
             ],
             ofAll: ["of", "all"],
             finals: [(["last", "but", "not", "least"], false), (["finally"], false), (["lastly"], false), (["last"], true)],
@@ -429,15 +488,39 @@ enum SpokenLists {
                 "ten": 10,
             ],
             keywords: ["number", "step", "item", "point"],
-            bullets: [
-                (["bullet", "point"], false), (["next", "bullet"], false), (["next", "item"], false),
-                (["bullet"], false), (["dash"], true),
+            keywordFollowers: [
+                "is", "was", "are", "were", "has", "had", "of", "and", "or", "to", "in", "on", "will", "would", "should", "can",
+                "for", "takes", "took", "needs", "says", "said", "percent", "priority", "reason", "fan", "fans", "pick", "choice",
+                "seed", "spot", "song", "hit", "rule", "thing", "most", "best", "goal", "concern", "issue", "problem", "pencil", "pencils",
             ],
+            bullets: [
+                (["next", "bullet", "point"], .anywhere), (["new", "bullet", "point"], .clauseStart),
+                (["another", "bullet", "point"], .clauseStart), (["first", "bullet", "point"], .marked),
+                (["second", "bullet", "point"], .marked), (["third", "bullet", "point"], .marked),
+                (["last", "bullet", "point"], .marked), (["final", "bullet", "point"], .marked),
+                (["bullet", "point"], .anywhere), (["next", "bullet"], .anywhere),
+                (["new", "bullet"], .clauseStart), (["another", "bullet"], .clauseStart),
+                (["first", "bullet"], .marked), (["second", "bullet"], .marked),
+                (["third", "bullet"], .marked), (["last", "bullet"], .marked),
+                (["final", "bullet"], .marked), (["next", "item"], .anywhere),
+                (["bullet"], .anywhere), (["dash"], .clauseStart),
+            ],
+            bulletBlockers: ["after", "before", "per", "first", "second", "third", "last", "final", "previous"],
             bulletFollowers: [
                 "points", "proof", "proofs", "train", "trains", "wound", "wounds", "hole", "holes", "journal",
                 "journals", "casing", "casings", "shell", "shells", "ant", "ants", "is", "was", "hit", "hits",
-                "went", "flew", "of", "in", "list", "lists",
-            ]
+                "went", "flew", "of", "in", "list", "lists", "are", "were", "about", "after", "by", "for", "from", "to", "at",
+                "with", "and", "or", "that", "will", "would", "should", "can", "needs", "says", "vest", "vests", "style", "styles",
+                "format", "character", "characters", "symbol", "symbols", "number", "numbers", "has", "had", "cam", "cams", "board",
+            ],
+            listEnds: [
+                ["end", "of", "bullet", "points"], ["end", "of", "bullets"], ["end", "of", "list"], ["end", "the", "list"],
+                ["end", "bullet", "points"], ["end", "bullets"], ["end", "list"],
+            ],
+            listEndBlockers: ["back", "front", "high", "low", "dead", "year", "month", "week", "week's", "and", "or"],
+            listEndFollowers: ["of", "item", "items", "is", "was", "are", "were"],
+            greetings: ["dear", "hi", "hello", "hey"],
+            signOffs: ["thanks", "thank", "best", "regards", "kind", "warm", "cheers", "sincerely", "yours", "respectfully", "love"]
         )
 
     }

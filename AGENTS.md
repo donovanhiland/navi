@@ -100,7 +100,7 @@ Desktop Icons). Not checked yet: the `⌥⇧⌘N` menu and a second display.
   It runs on the whole dictation after the per-sentence cleanup, in this order:
   spoken symbols and domains ("notes dot txt", "at sign", "name at example
   dot com" once "email" or "address" was said), numbers, lists, spoken
-  punctuation. Three Settings switches, all on by default:
+  punctuation, sentence polish, "the following" lists. Three Settings switches, all on by default:
   "Write Numbers as Digits" (`SpokenNumbers`: 10 and up, decimals, percents,
   money, times with am/pm, years; one to nine stay words, as in normal
   writing ("two options", "three customers"), unless a unit or measure
@@ -112,6 +112,19 @@ Desktop Icons). Not checked yet: the `⌥⇧⌘N` menu and a second display.
   colon, "new line" and "new paragraph" break lines), and "Spoken Punctuation"
   (`SpokenPunctuation`: comma, period, question mark, quotes, parentheses, with
   guards for prose like "a period of time"). The bench takes `--no-format`.
+  A list ends at the end of its last item's sentence, at "new line", or at "end
+  list". "Next/new/first/last bullet" and "bullet one" also start items; "step one is
+  done" does not. A greeting before a break keeps or gets its comma ("Dear team,").
+  `SentencePolish` (with Spoken Punctuation) adds only marks it is sure of: a comma
+  after openers ("However, the build"), after "Hey Sam", and in a series of words from
+  the small lists in `Series` ("eggs, milk, and bread"); a question mark on clear
+  questions; capitals; and one mark where Parakeet doubled it. `FollowingList` (with
+  Format Spoken Lists) turns "the following things: a, b, and c" into bullets, and
+  "the following steps" into numbers. No rule may drop or change a spoken word that is
+  not a command; when unsure, the text stays. The live words stay plain words on one
+  line, never a list, so the pill does not jump between layouts.
+  The same rules are in C# (`windows/Navi.Core`), and both test suites read
+  `shared-fixtures/dictation/formatting.json`: change both sides and add a case there.
 - `Packages/NaviDictation`: hold fn to talk, double-tap fn to lock ("Tap fn
   to Start and Stop" in Settings, off by default: one tap locks, the next press
   types), a 240 pt pill with an audio-reactive dot glow and live text (the
@@ -231,7 +244,7 @@ video editor.
   app reuses the Mac's speech and cleanup files (`TextCleanup`, `TextCleaner`,
   `Sentences`, `SpeechEngine`, `ParakeetEngine`, and what they use: `Vocabulary`, `VocabularyBooster`,
   `VocabularyJudge`, `SystemDictionary`, `WordLearner`, `SeamRepair`, `SampleReel`, `LiveText`,
-  `DurationMilliseconds`) straight from
+  `DurationMilliseconds`, and `Formatting/`) straight from
   `Packages/NaviDictation`, so keep those free of AppKit (or behind `#if canImport(AppKit)`). A new file those use
   must be added to `iOS/project.yml` too, or the iPhone build breaks.
 - **One Swift package per feature** under `Packages/`. Features talk only
@@ -762,8 +775,12 @@ on a Windows 11 PC with 4K and portrait 150% displays:
   hook; the mic is read with WASAPI (`AudioCapture`), Parakeet TDT 0.6B v3 int8 runs
   on the CPU through sherpa-onnx (`SpeechModel`, `Transcriber`; the model downloads
   once, 650 MB, to `%LOCALAPPDATA%\Navi\Models` on the first key press, and leaves
-  memory after 15 idle minutes), `DictationText` cleans the text, and `Dictation`
-  pastes it and puts the old clipboard back (`ClipboardSnapshot`). Tap to lock, Esc
+  memory after 15 idle minutes), `DictationText` cleans the text, `DictationFormatter`
+  formats it with the Mac's rules (Format Spoken Lists and Spoken Punctuation in
+  Settings), and `Dictation` pastes it as plain text with Windows line breaks. In a
+  terminal window or a one-line text box (`PasteLines`) the lines are joined into one
+  ("Groceries: Eggs, Milk"), so a line break never runs a command or cuts the text;
+  the history keeps the lines. `Dictation` also puts the old clipboard back (`ClipboardSnapshot`). Tap to lock, Esc
   cancels, silence is skipped. Not built: live words, sentence passes while talking,
   model cleanup, vocabulary, the AltGr check, and Paste Last Dictation.
 - **Recording (W6, part):** `Ctrl+Alt+Shift+5` picks an area, shows the record bar

@@ -174,6 +174,9 @@ extension SpokenPunctuation {
                 "initial", "current", "previous", "short", "long", "missed", "heavy", "light", "fourth", "fifth",
                 "sixth", "seventh", "eighth", "dry", "rainy", "wet", "holiday", "summer", "winter", "spring",
                 "fall", "lockdown", "quiet", "busy", "difficult", "hard", "tough", "rough", "happy", "sad",
+                "best", "worst", "considerable", "wondrous", "tertiary", "reasonable", "significant", "prolonged",
+                "lengthy", "interim", "blackout", "pay", "retention", "enrollment", "vesting", "incubation", "gestation",
+                "refund", "evaluation",
             ],
             .colon: ["sigmoid", "transverse", "descending", "ascending", "inflamed", "spastic", "irritable", "healthy"],
             .dash: [
@@ -208,7 +211,7 @@ extension SpokenPunctuation {
             .ellipsis: ["in", "after", "key", "sign", "symbol", "usage"],
             .dash: [
                 "for", "to", "cam", "cams", "board", "button", "light", "lights", "through", "across", "into", "out",
-                "off", "away", "over", "around", "home", "back", "past", "down", "up", "in", "on", "mat",
+                "off", "away", "over", "around", "home", "back", "past", "down", "up", "in", "on", "mat", "by", "at",
             ],
             .hyphen: ["in", "after", "between", "key", "sign", "symbol", "usage"],
             .apostrophe: ["in", "after", "key", "sign", "symbol", "usage"],

@@ -306,7 +306,7 @@ public sealed class NaviApp : IDisposable
             var run = Timing.Now;
             var text = transcriber.Transcribe(samples);
             Timing.Log("speech → transcribed", run);
-            ErrorLog.Write($"SPEECH \"{text}\" -> \"{DictationText.Clean(text)}\" ({samples.Length / 16000.0:F1} s of audio)");
+            ErrorLog.Write($"SPEECH \"{text}\" -> \"{DictationFormatter.Format(DictationText.Clean(text), DictationFormatting.All)}\" ({samples.Length / 16000.0:F1} s of audio)");
         });
     }
 
@@ -664,7 +664,7 @@ public sealed class NaviApp : IDisposable
         if (clipboard is null) return;
         if (item.Text is not null)
         {
-            ClipboardShot.SetText(clipboard.Handle, item.Text);
+            ClipboardShot.SetText(clipboard.Handle, item.Kind == CaptureKind.Dictation ? PasteText.For(target, item.Text) : item.Text);
         }
         else
         {

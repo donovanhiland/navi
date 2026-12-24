@@ -265,7 +265,8 @@ public sealed class Dictation : IDisposable
         idle.Start();
         pill?.Hide();
         if (mine != generation) return;
-        var text = DictationText.Clean(raw);
+        var options = settings();
+        var text = DictationFormatter.Format(DictationText.Clean(raw), new DictationFormatting { Lists = options.FormatSpokenLists, Punctuation = options.SpokenPunctuation });
         if (text.Length == 0) return;
         inbox.AddText(text, CaptureKind.Dictation, "Navi Dictation");
         await Type(text).ConfigureAwait(true);
@@ -301,7 +302,7 @@ public sealed class Dictation : IDisposable
     private async Task Type(string text)
     {
         var previous = ClipboardSnapshot.Take(clipboardOwner());
-        ClipboardShot.SetText(clipboardOwner(), text);
+        ClipboardShot.SetText(clipboardOwner(), PasteText.For(target, text));
         if (target != IntPtr.Zero) Native.BringToFront(target);
         await Task.Delay(40).ConfigureAwait(true);
         for (var i = 0; i < 50 && (Native.IsDown(Native.VkMenu) || Native.IsDown(Native.VkShift) || Native.IsDown(Native.VkLWin) || Native.IsDown(Native.VkRWin)); i++) await Task.Delay(20).ConfigureAwait(true);

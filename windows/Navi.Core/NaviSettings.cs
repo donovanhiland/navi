@@ -22,6 +22,8 @@ public sealed record NaviSettings
     public TalkKey TalkKey { get; init; } = TalkKey.RightAlt;
     public bool TapToStartAndStop { get; init; }
     public bool ShowWordsWhileTalking { get; init; } = true;
+    public bool FormatSpokenLists { get; init; } = true;
+    public bool SpokenPunctuation { get; init; } = true;
     public bool KeepMicrophoneReady { get; init; }
     public bool BetterCleanup { get; init; }
     public bool StartWithWindows { get; init; } = true;

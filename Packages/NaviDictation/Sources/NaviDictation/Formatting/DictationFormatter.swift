@@ -31,7 +31,10 @@ public enum DictationFormatter {
             result = SpokenLists.format(result)
         }
         if options.punctuation {
-            result = SpokenPunctuation.format(result)
+            result = SentencePolish.format(SpokenPunctuation.format(result))
+        }
+        if options.lists {
+            result = FollowingList.format(result)
         }
         return result == text ? text : tidy(result)
     }
@@ -52,11 +55,14 @@ public enum DictationFormatter {
     private static func capitalizingStart(_ line: String) -> String {
         let marker = line.range(of: #"^(?:[-*] |\d{1,2}\. )"#, options: .regularExpression)
         let start = marker?.upperBound ?? line.startIndex
-        guard start < line.endIndex, line[start].isLetter else { return line }
-        let first = start
-        let word = line[first...].prefix { !$0.isWhitespace }
-        guard line[first].isLowercase, !word.contains("@"), !word.contains("."),
-              !word.dropFirst().contains(where: \.isUppercase) else { return line }
-        return line.replacingCharacters(in: first...first, with: line[first].uppercased())
+        return String(line[..<start]) + capitalizingWord(String(line[start...]))
+    }
+
+    static func capitalizingWord(_ text: String) -> String {
+        guard let first = text.first, first.isLetter, first.isLowercase else { return text }
+        var word = text.prefix { !$0.isWhitespace }
+        while let last = word.last, ".?!,;:".contains(last) { word.removeLast() }
+        guard !word.contains("@"), !word.contains("."), !word.dropFirst().contains(where: \.isUppercase) else { return text }
+        return first.uppercased() + String(text.dropFirst())
     }
 }

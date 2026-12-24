@@ -542,7 +542,7 @@
       "category": "confusable",
       "input": "can we check the mac mini and make sure the builds are running",
       "expected": [
-        "Can we check the mac mini and make sure the builds are running."
+        "Can we check the mac mini and make sure the builds are running?"
       ]
     },
     {
@@ -550,7 +550,7 @@
       "category": "confusable",
       "input": "have you tried the new version of the app yet",
       "expected": [
-        "Have you tried the new version of the app yet."
+        "Have you tried the new version of the app yet?"
       ]
     },
     {

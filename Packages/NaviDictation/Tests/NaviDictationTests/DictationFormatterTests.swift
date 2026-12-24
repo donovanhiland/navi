@@ -38,7 +38,7 @@ import Testing
     @Test func spokenPunctuationAndBreaks() {
         #expect(format("Hey comma how are you question mark.") == "Hey, how are you?")
         #expect(format("Thanks for the help period talk soon exclamation point.") == "Thanks for the help. Talk soon!")
-        #expect(format("Dear team, new line, please review the PR.") == "Dear team\nPlease review the PR.")
+        #expect(format("Dear team, new line, please review the PR.") == "Dear team,\nPlease review the PR.")
         #expect(format("We waited for a period of hours.") == "We waited for a period of hours.")
     }
 

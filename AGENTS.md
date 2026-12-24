@@ -690,8 +690,8 @@ body becomes the commit body.
 
 Share
 `https://github.com/donovanhiland/navi/releases/latest/download/Navi.zip`.
-Navi checks `…/releases/latest/download/appcast.xml` daily and from "Check for
-Updates…" in the menu. Debug builds never update themselves.
+Navi checks `…/releases/latest/download/appcast.xml` daily and from Check Now in
+Settings, About. Debug builds never update themselves; their Check Now opens the releases page, like Windows dev builds.
 
 The app icon is drawn by `scripts/make-icon.swift` into
 `App/Assets.xcassets/AppIcon.appiconset`. The iPhone icon is the same drawing,

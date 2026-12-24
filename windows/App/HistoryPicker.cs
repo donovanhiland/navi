@@ -1,12 +1,10 @@
-﻿using System.Collections.Concurrent;
-using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Effects;
-using System.Windows.Media.Imaging;
+using System.Windows.Threading;
 using Navi.Core;
 using Forms = System.Windows.Forms;
 
@@ -14,43 +12,59 @@ namespace Navi.App;
 
 public sealed class HistoryPicker : Window
 {
-    private const int MaxRows = 60;
-    private const int ThumbnailWidth = 440;
+    public const int MaxRows = 60;
+    private const int RowBatch = 8;
+    private const int PreviewTextLimit = 1200;
+    private const int Offscreen = -32000;
+    private const int GwlExStyle = -20;
+    private const int ExToolWindow = 0x00000080;
+    private static readonly TimeSpan ParkDelay = TimeSpan.FromMilliseconds(500);
+    private static readonly TimeSpan FocusCheck = TimeSpan.FromMilliseconds(100);
     private static readonly TimeSpan GraceAfterOpen = TimeSpan.FromMilliseconds(400);
     private const double SheetWidth = 400;
     private const double PreviewWidth = 240;
     private const double ListHeight = 300;
 
-    private static readonly ConcurrentDictionary<Guid, BitmapSource> Thumbnails = new();
     private static readonly Brush SearchFill = Frozen(new SolidColorBrush(Color.FromArgb(0x12, 0xFF, 0xFF, 0xFF)));
-    private static readonly Brush TagFill = Frozen(new SolidColorBrush(Color.FromArgb(0x22, 0xFF, 0xFF, 0xFF)));
-    private static readonly Brush MiniFill = Frozen(new SolidColorBrush(Color.FromRgb(0x33, 0x33, 0x33)));
-    private static readonly Brush Amber = Frozen(new SolidColorBrush(Color.FromRgb(0xF5, 0x9E, 0x0B)));
     private static readonly Brush Placeholder = Frozen(new SolidColorBrush(Color.FromRgb(0x88, 0x88, 0x88)));
 
     private readonly Inbox inbox;
-    private readonly Action<CaptureItem> paste;
+    private readonly HistoryThumbnails thumbnails;
+    private readonly Action<CaptureItem, IntPtr> paste;
     private readonly TextBox search = new();
     private readonly TextBlock hint = new() { Text = "Type to search", IsHitTestVisible = false };
     private readonly StackPanel chips = new() { Orientation = Orientation.Horizontal, Margin = new Thickness(10, 0, 10, 6) };
     private readonly StackPanel rows = new();
     private readonly ScrollViewer scroller;
     private readonly Border preview;
-    private readonly System.Drawing.Point anchor;
-    private List<CaptureItem> shown = [];
+    private readonly Image previewImage = new() { MaxHeight = 160, Stretch = Stretch.Uniform, HorizontalAlignment = HorizontalAlignment.Left };
+    private readonly TextBlock previewText = new() { TextWrapping = TextWrapping.Wrap, FontSize = 12, Foreground = NaviTheme.Text, MaxHeight = 220 };
+    private readonly TextBlock previewMeta = new() { TextWrapping = TextWrapping.Wrap, FontSize = 11, Foreground = Placeholder, Margin = new Thickness(0, 8, 0, 0) };
+    private readonly TextBlock emptyLabel = new() { Foreground = Placeholder, Margin = new Thickness(15, 4, 10, 6), Visibility = Visibility.Collapsed };
+    private readonly List<HistoryRow> views = [];
+    private readonly DispatcherTimer parkTimer;
+    private readonly DispatcherTimer focusTimer;
+    private System.Drawing.Point anchor;
+    private IReadOnlyList<CaptureItem> shown = [];
     private HistoryScope scope = HistoryScope.All;
-    private readonly HashSet<Guid> loading = [];
-    private readonly IntPtr returnTo;
+    private IntPtr returnTo;
+    private IntPtr handle;
     private long placedAt;
     private int selected;
-    private bool closing;
+    private int bound;
+    private int previewed = -1;
+    private bool stale = true;
+    private bool resetting;
+    private bool refreshQueued;
+    private bool previewQueued;
+    private bool restQueued;
+    private bool ended;
 
-    public HistoryPicker(Inbox inbox, System.Drawing.Point anchor, IntPtr returnTo, Action<CaptureItem> paste)
+    public HistoryPicker(Inbox inbox, HistoryThumbnails thumbnails, Action<CaptureItem, IntPtr> paste)
     {
-        this.returnTo = returnTo;
         this.inbox = inbox ?? throw new ArgumentNullException(nameof(inbox));
         this.paste = paste ?? throw new ArgumentNullException(nameof(paste));
-        this.anchor = anchor;
+        this.thumbnails = thumbnails ?? throw new ArgumentNullException(nameof(thumbnails));
         WindowStyle = WindowStyle.None;
         AllowsTransparency = true;
         Background = Brushes.Transparent;
@@ -59,9 +73,9 @@ public sealed class HistoryPicker : Window
         ResizeMode = ResizeMode.NoResize;
         SizeToContent = SizeToContent.WidthAndHeight;
         WindowStartupLocation = WindowStartupLocation.Manual;
-        Left = -10000;
-        Top = -10000;
-        Opacity = 0;
+        Left = Offscreen;
+        Top = Offscreen;
+        ShowActivated = false;
         Title = "Navi History";
         FontFamily = NaviTheme.Font;
         FontSize = NaviTheme.FontSize;
@@ -76,6 +90,7 @@ public sealed class HistoryPicker : Window
         search.TextChanged += (_, _) =>
         {
             hint.Visibility = search.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
+            if (resetting) return;
             selected = 0;
             Refresh();
         };
@@ -117,22 +132,115 @@ public sealed class HistoryPicker : Window
             CornerRadius = new CornerRadius(NaviTheme.PanelRadius),
             Padding = new Thickness(10),
             Effect = Shadow(),
+            Child = new StackPanel { Children = { previewImage, previewText, previewMeta } },
         };
+        rows.Children.Add(emptyLabel);
         Content = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(14), Children = { sheet, preview } };
         PreviewKeyDown += OnKey;
         Deactivated += (_, _) => Dispatcher.BeginInvoke(new Action(OnDeactivated));
-        ContentRendered += (_, _) => Place();
-        SourceInitialized += (_, _) => Native.HideFromCapture(new WindowInteropHelper(this).Handle);
+        SourceInitialized += (_, _) =>
+        {
+            handle = new WindowInteropHelper(this).Handle;
+            Native.HideFromCapture(handle);
+            Native.SetWindowLong(handle, GwlExStyle, Native.GetWindowLong(handle, GwlExStyle) | ExToolWindow);
+        };
+        parkTimer = new DispatcherTimer(DispatcherPriority.ApplicationIdle, Dispatcher) { Interval = ParkDelay };
+        parkTimer.Tick += (_, _) => Park();
+        focusTimer = new DispatcherTimer(DispatcherPriority.Input, Dispatcher) { Interval = FocusCheck };
+        focusTimer.Tick += (_, _) => CheckFocus();
+        inbox.Changed += OnInboxChanged;
+        thumbnails.Ready += OnThumbnail;
         BuildChips();
-        Refresh();
     }
 
-    public static void Forget(Guid id) => Thumbnails.TryRemove(id, out _);
+    public bool IsOpen { get; private set; }
+
+    public void Park()
+    {
+        parkTimer.Stop();
+        if (IsOpen || ended) return;
+        Reset();
+        if (stale) Refresh();
+        BindRest();
+        ShowPreview();
+        if (!IsVisible) Show();
+    }
+
+    public void Open(System.Drawing.Point at, IntPtr returnTo)
+    {
+        if (IsOpen || ended) return;
+        parkTimer.Stop();
+        this.returnTo = returnTo;
+        anchor = at;
+        placedAt = 0;
+        thumbnails.RetryFailed();
+        Reset();
+        if (stale) Refresh();
+        else ShowThumbnails();
+        ShowPreview();
+        IsOpen = true;
+        if (!IsVisible) Show();
+        UpdateLayout();
+        Place();
+        focusTimer.Start();
+    }
+
+    public void Dismiss()
+    {
+        if (!IsOpen) return;
+        IsOpen = false;
+        focusTimer.Stop();
+        Native.MoveWindow(handle, Offscreen, Offscreen);
+        Hide();
+        parkTimer.Start();
+    }
+
+    public void Cancel()
+    {
+        if (!IsOpen) return;
+        Dismiss();
+        if (returnTo != IntPtr.Zero) Native.BringToFront(returnTo);
+    }
 
     protected override void OnClosed(EventArgs e)
     {
-        closing = true;
+        ended = true;
+        IsOpen = false;
+        focusTimer.Stop();
+        parkTimer.Stop();
+        inbox.Changed -= OnInboxChanged;
+        thumbnails.Ready -= OnThumbnail;
         base.OnClosed(e);
+    }
+
+    private void OnInboxChanged(object? sender, EventArgs e)
+    {
+        stale = true;
+        if (refreshQueued) return;
+        refreshQueued = true;
+        Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, () =>
+        {
+            refreshQueued = false;
+            if (ended || IsOpen || !stale) return;
+            Refresh();
+        });
+    }
+
+    private void Reset()
+    {
+        if (search.Text.Length == 0 && scope == HistoryScope.All && selected == 0)
+        {
+            scroller.ScrollToTop();
+            return;
+        }
+        resetting = true;
+        search.Clear();
+        resetting = false;
+        selected = 0;
+        stale = true;
+        if (scope == HistoryScope.All) return;
+        scope = HistoryScope.All;
+        ColorChips();
     }
 
     private static DropShadowEffect Shadow() =>
@@ -144,21 +252,38 @@ public sealed class HistoryPicker : Window
         return brush;
     }
 
+    private void CheckFocus()
+    {
+        var front = Native.ForegroundWindow();
+        if (front != IntPtr.Zero && front != handle) OnDeactivated();
+    }
+
     private void OnDeactivated()
     {
-        if (closing) return;
+        if (!IsOpen) return;
         if (placedAt == 0 || System.Diagnostics.Stopwatch.GetElapsedTime(placedAt) < GraceAfterOpen)
         {
-            Native.BringToFront(new WindowInteropHelper(this).Handle);
+            Native.BringToFront(handle);
             search.Focus();
             return;
         }
-        Close();
+        Dismiss();
     }
 
     private void Place()
     {
-        var handle = new WindowInteropHelper(this).Handle;
+        var before = VisualTreeHelper.GetDpi(this).DpiScaleX;
+        MoveToAnchor();
+        if (VisualTreeHelper.GetDpi(this).DpiScaleX != before) MoveToAnchor();
+        Activate();
+        Native.BringToFront(handle);
+        search.Focus();
+        Keyboard.Focus(search);
+        placedAt = System.Diagnostics.Stopwatch.GetTimestamp();
+    }
+
+    private void MoveToAnchor()
+    {
         var dpi = VisualTreeHelper.GetDpi(this);
         var width = (int)Math.Ceiling(ActualWidth * dpi.DpiScaleX);
         var height = (int)Math.Ceiling((ListHeight + 140) * dpi.DpiScaleY);
@@ -167,32 +292,34 @@ public sealed class HistoryPicker : Window
         var x = Math.Clamp(anchor.X - (int)(40 * dpi.DpiScaleX) - shadow, area.Left - shadow, Math.Max(area.Left - shadow, area.Right - width + shadow));
         var y = Math.Clamp(anchor.Y - (int)(40 * dpi.DpiScaleY) - shadow, area.Top - shadow, Math.Max(area.Top - shadow, area.Bottom - height + shadow));
         Native.MoveWindow(handle, x, y);
-        Opacity = 1;
-        Activate();
-        Native.BringToFront(handle);
-        search.Focus();
-        Keyboard.Focus(search);
-        placedAt = System.Diagnostics.Stopwatch.GetTimestamp();
     }
 
     private void BuildChips()
     {
-        chips.Children.Clear();
         foreach (var each in HistoryView.Scopes)
         {
-            var on = each == scope;
             var chip = new Border
             {
                 Margin = new Thickness(0, 0, 6, 0),
                 Padding = new Thickness(9, 2, 9, 3),
                 CornerRadius = new CornerRadius(9),
-                Background = on ? NaviTheme.Accent : NaviTheme.ButtonFill,
                 Cursor = Cursors.Hand,
-                Child = new TextBlock { Text = HistoryView.ScopeTitle(each), FontSize = NaviTheme.SmallFontSize, Foreground = on ? Brushes.White : NaviTheme.Text },
+                Child = new TextBlock { Text = HistoryView.ScopeTitle(each), FontSize = NaviTheme.SmallFontSize },
             };
-            var target = each;
-            chip.MouseLeftButtonUp += (_, _) => SetScope(target);
+            chip.MouseLeftButtonUp += (_, _) => SetScope(each);
             chips.Children.Add(chip);
+        }
+        ColorChips();
+    }
+
+    private void ColorChips()
+    {
+        for (var i = 0; i < chips.Children.Count; i++)
+        {
+            var on = HistoryView.Scopes[i] == scope;
+            var chip = (Border)chips.Children[i];
+            chip.Background = on ? NaviTheme.Accent : NaviTheme.ButtonFill;
+            ((TextBlock)chip.Child).Foreground = on ? Brushes.White : NaviTheme.Text;
         }
     }
 
@@ -200,182 +327,147 @@ public sealed class HistoryPicker : Window
     {
         scope = next;
         selected = 0;
-        BuildChips();
+        ColorChips();
         Refresh();
     }
 
     private void Refresh()
     {
-        shown = HistoryView.Filter(inbox.Items, search.Text, scope).Take(MaxRows).ToList();
+        stale = false;
+        shown = HistoryView.Filter(inbox.Items, search.Text, scope, MaxRows);
         selected = Math.Clamp(selected, 0, Math.Max(0, shown.Count - 1));
-        rows.Children.Clear();
-        if (shown.Count == 0)
-        {
-            rows.Children.Add(new TextBlock { Text = inbox.Items.Count == 0 ? "Copy something to see it here" : "No matches", Foreground = Placeholder, Margin = new Thickness(15, 4, 10, 6) });
-        }
-        for (var i = 0; i < shown.Count; i++) rows.Children.Add(Row(shown[i], i));
-        ShowPreview();
+        emptyLabel.Visibility = shown.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        if (shown.Count == 0) emptyLabel.Text = inbox.Items.Count == 0 ? "Copy something to see it here" : "No matches";
+        bound = 0;
+        BindTo(Math.Max(RowsInView(), selected + 1));
+        if (selected == 0) scroller.ScrollToTop();
+        if (bound < shown.Count) QueueRest();
+        else HideFrom(bound);
+        previewed = -1;
+        QueuePreview();
     }
 
-    private Border Row(CaptureItem item, int index)
+    private int RowsInView()
     {
-        var isImage = item.FileName is not null && item.Text is null;
-        var on = index == selected;
-        var line = new DockPanel { LastChildFill = true };
-        if (index < 9)
+        var height = 0.0;
+        var count = 0;
+        while (count < shown.Count && height < ListHeight) height += HistoryRow.HeightOf(shown[count++]);
+        return count;
+    }
+
+    private void BindTo(int count)
+    {
+        count = Math.Min(count, shown.Count);
+        for (; bound < count; bound++)
         {
-            var key = new TextBlock { Text = $"Ctrl+{index + 1}", FontSize = NaviTheme.SmallFontSize, Foreground = on ? Brushes.White : NaviTheme.Dim, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 0, 0) };
-            DockPanel.SetDock(key, Dock.Right);
-            line.Children.Add(key);
+            if (bound == views.Count) views.Add(MakeRow(bound));
+            views[bound].Bind(shown[bound], bound == selected);
+            views[bound].ShowThumbnail(thumbnails);
         }
-        if (item.Pinned)
+    }
+
+    private void BindRest()
+    {
+        if (bound >= shown.Count) return;
+        BindTo(shown.Count);
+        HideFrom(bound);
+    }
+
+    private void QueueRest()
+    {
+        if (restQueued) return;
+        restQueued = true;
+        Dispatcher.BeginInvoke(DispatcherPriority.Background, () =>
         {
-            var pin = new TextBlock { Text = "Pinned", FontSize = 11, Foreground = on ? Brushes.White : Amber, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 0, 0) };
-            DockPanel.SetDock(pin, Dock.Right);
-            line.Children.Add(pin);
-        }
-        var tag = item.Kind switch
-        {
-            CaptureKind.Dictation => "Dictation",
-            CaptureKind.Recording => "MP4",
-            _ => null,
-        };
-        if (tag is not null)
-        {
-            var label = new Border { Background = TagFill, CornerRadius = new CornerRadius(3), Padding = new Thickness(5, 0, 5, 0), Margin = new Thickness(8, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center, Child = new TextBlock { Text = tag, FontSize = 10 } };
-            DockPanel.SetDock(label, Dock.Right);
-            line.Children.Add(label);
-        }
-        if (isImage)
-        {
-            var mini = new Border { Width = 64, Height = 38, CornerRadius = new CornerRadius(4), Background = MiniFill, Margin = new Thickness(0, 0, 8, 0), ClipToBounds = true, Child = new Image { Source = Thumbnail(item), Stretch = Stretch.UniformToFill } };
-            DockPanel.SetDock(mini, Dock.Left);
-            line.Children.Add(mini);
-        }
-        line.Children.Add(new TextBlock
-        {
-            Text = HistoryView.RowText(item),
-            TextTrimming = TextTrimming.CharacterEllipsis,
-            VerticalAlignment = VerticalAlignment.Center,
-            Foreground = on ? Brushes.White : NaviTheme.Text,
+            restQueued = false;
+            if (bound >= shown.Count) return;
+            BindTo(bound + RowBatch);
+            if (bound < shown.Count) QueueRest();
+            else HideFrom(bound);
         });
-        var row = new Border
+    }
+
+    private void HideFrom(int index)
+    {
+        for (var i = index; i < views.Count; i++) views[i].Release();
+    }
+
+    private HistoryRow MakeRow(int index)
+    {
+        var row = new HistoryRow(index);
+        row.MouseEnter += (_, _) => Select(index);
+        row.MouseLeftButtonUp += (_, _) =>
         {
-            Height = isImage ? 46 : 26,
-            Margin = new Thickness(5, 0, 5, 0),
-            Padding = new Thickness(10, 0, 10, 0),
-            CornerRadius = new CornerRadius(NaviTheme.RowRadius),
-            Background = on ? NaviTheme.Accent : Brushes.Transparent,
-            Cursor = Cursors.Hand,
-            Child = line,
+            if (index < shown.Count) Paste(shown[index]);
         };
-        row.MouseEnter += (_, _) =>
-        {
-            if (selected == index) return;
-            selected = index;
-            Restyle();
-        };
-        row.MouseLeftButtonUp += (_, _) => Paste(item);
+        rows.Children.Add(row);
         return row;
     }
 
-    private void Restyle()
+    private void Select(int index)
     {
-        rows.Children.Clear();
-        for (var i = 0; i < shown.Count; i++) rows.Children.Add(Row(shown[i], i));
-        if (rows.Children.Count > selected && rows.Children[selected] is FrameworkElement current) current.BringIntoView();
+        if (index == selected || index < 0 || index >= shown.Count) return;
+        BindTo(index + 1);
+        if (bound == shown.Count) HideFrom(bound);
+        views[selected].Highlight(false);
+        selected = index;
+        views[selected].Highlight(true);
+        views[selected].BringIntoView();
+        QueuePreview();
+    }
+
+    private void ShowThumbnails()
+    {
+        for (var i = 0; i < bound; i++) views[i].ShowThumbnail(thumbnails);
+        previewed = -1;
+    }
+
+    private void OnThumbnail(object? sender, Guid id)
+    {
+        for (var i = 0; i < bound; i++)
+        {
+            if (shown[i].Id == id) views[i].ShowThumbnail(thumbnails);
+        }
+        if (selected >= shown.Count || shown[selected].Id != id) return;
+        previewed = -1;
         ShowPreview();
+    }
+
+    private void QueuePreview()
+    {
+        if (previewQueued) return;
+        previewQueued = true;
+        Dispatcher.BeginInvoke(DispatcherPriority.Background, ShowPreview);
     }
 
     private void ShowPreview()
     {
+        previewQueued = false;
         if (shown.Count == 0)
         {
+            previewImage.Source = null;
             preview.Visibility = Visibility.Collapsed;
             return;
         }
         preview.Visibility = Visibility.Visible;
+        if (previewed == selected) return;
+        previewed = selected;
         var item = shown[selected];
-        var panel = new StackPanel();
-        if (item.Text is null && item.FileName is not null)
-        {
-            panel.Children.Add(new Image { Source = Thumbnail(item), MaxHeight = 160, Stretch = Stretch.Uniform, HorizontalAlignment = HorizontalAlignment.Left });
-        }
-        else
-        {
-            var text = item.Text ?? "";
-            panel.Children.Add(new TextBlock { Text = text.Length > 1200 ? text[..1200] + "â€¦" : text, TextWrapping = TextWrapping.Wrap, FontSize = 12, Foreground = NaviTheme.Text, MaxHeight = 220 });
-        }
+        var isImage = item.Text is null && item.FileName is not null;
+        previewImage.Visibility = isImage ? Visibility.Visible : Visibility.Collapsed;
+        previewText.Visibility = isImage ? Visibility.Collapsed : Visibility.Visible;
+        previewImage.Source = isImage ? thumbnails.Get(item) : null;
+        var text = isImage ? "" : item.Text ?? "";
+        previewText.Text = text.Length > PreviewTextLimit ? string.Concat(text.AsSpan(0, PreviewTextLimit), "…") : text;
         var meta = HistoryView.KindTitle(item);
         if (!string.IsNullOrEmpty(item.SourceApp)) meta += $" from {item.SourceApp}";
-        panel.Children.Add(new TextBlock
-        {
-            Text = $"{meta} Â· Enter pastes Â· Alt+P pins Â· Alt+Backspace deletes",
-            TextWrapping = TextWrapping.Wrap,
-            FontSize = 11,
-            Foreground = Placeholder,
-            Margin = new Thickness(0, 8, 0, 0),
-        });
-        preview.Child = panel;
-    }
-
-    public static void Remember(Guid id, BitmapSource thumbnail) => Thumbnails[id] = thumbnail;
-
-    public static void Prefetch(Inbox inbox)
-    {
-        ArgumentNullException.ThrowIfNull(inbox);
-        var wanted = inbox.Items.Take(MaxRows).Where(i => i.Text is null && i.FileName is not null && !Thumbnails.ContainsKey(i.Id))
-            .Select(i => (i.Id, Path: inbox.FilePath(i))).ToList();
-        if (wanted.Count == 0) return;
-        var thread = new Thread(() =>
-        {
-            foreach (var (id, path) in wanted)
-            {
-                if (path is not null && Decode(path) is { } image) Thumbnails[id] = image;
-            }
-        })
-        { IsBackground = true, Priority = ThreadPriority.BelowNormal, Name = "Navi thumbnails" };
-        thread.Start();
-    }
-
-    private static BitmapImage? Decode(string path)
-    {
-        if (!File.Exists(path)) return null;
-        try
-        {
-            var image = new BitmapImage();
-            image.BeginInit();
-            image.CacheOption = BitmapCacheOption.OnLoad;
-            image.DecodePixelWidth = ThumbnailWidth;
-            image.UriSource = new Uri(path);
-            image.EndInit();
-            image.Freeze();
-            return image;
-        }
-        catch (Exception error) when (error is IOException or NotSupportedException or UnauthorizedAccessException or InvalidOperationException or ArgumentException)
-        {
-            return null;
-        }
-    }
-
-    private BitmapSource? Thumbnail(CaptureItem item)
-    {
-        if (Thumbnails.TryGetValue(item.Id, out var cached)) return cached;
-        var path = inbox.FilePath(item);
-        if (path is null || !loading.Add(item.Id)) return null;
-        Task.Run(() => Decode(path)).ContinueWith(task =>
-        {
-            if (task.Result is { } image) Thumbnails[item.Id] = image;
-            if (!closing) Restyle();
-        }, TaskScheduler.FromCurrentSynchronizationContext());
-        return null;
+        previewMeta.Text = $"{meta} · Enter pastes · Alt+P pins · Alt+Backspace deletes";
     }
 
     private void Paste(CaptureItem item)
     {
-        closing = true;
-        Close();
-        paste(item);
+        Dismiss();
+        paste(item, returnTo);
     }
 
     private void OnKey(object sender, KeyEventArgs e)
@@ -385,17 +477,13 @@ public sealed class HistoryPicker : Window
         switch (key)
         {
             case Key.Escape:
-                closing = true;
-                Close();
-                if (returnTo != IntPtr.Zero) Native.BringToFront(returnTo);
+                Cancel();
                 break;
             case Key.Down:
-                if (shown.Count > 0) selected = Math.Min(shown.Count - 1, selected + 1);
-                Restyle();
+                Select(selected + 1);
                 break;
             case Key.Up:
-                selected = Math.Max(0, selected - 1);
-                Restyle();
+                Select(selected - 1);
                 break;
             case Key.Enter:
                 if (shown.Count > 0) Paste(shown[selected]);
@@ -423,8 +511,9 @@ public sealed class HistoryPicker : Window
             case Key.Back when mods == ModifierKeys.Alt:
                 if (shown.Count > 0)
                 {
-                    Forget(shown[selected].Id);
-                    inbox.Remove(shown[selected].Id);
+                    var removed = shown[selected].Id;
+                    inbox.Remove(removed);
+                    thumbnails.Forget(removed);
                     Refresh();
                 }
                 break;

@@ -1,4 +1,3 @@
-using System.Globalization;
 using System.Text;
 
 namespace Navi.Core;
@@ -39,15 +38,8 @@ public static class HistoryView
         };
     }
 
-    public static IReadOnlyList<CaptureItem> Filter(IEnumerable<CaptureItem> items, string query, HistoryScope scope)
-    {
-        ArgumentNullException.ThrowIfNull(items);
-        var trimmed = (query ?? "").Trim();
-        return items
-            .Where(item => InScope(item, scope))
-            .Where(item => trimmed.Length == 0 || Contains(item.Text, trimmed) || Contains(item.SourceApp, trimmed))
-            .ToList();
-    }
+    public static IReadOnlyList<CaptureItem> Filter(IEnumerable<CaptureItem> items, string query, HistoryScope scope, int limit = int.MaxValue) =>
+        HistorySearch.Find(items, query, scope, limit);
 
     public static string RowText(CaptureItem item)
     {
@@ -62,7 +54,7 @@ public static class HistoryView
                 _ => item.FileName ?? "File",
             };
         }
-        var text = item.Text.Trim();
+        var text = item.Text.AsSpan().Trim();
         if (text.Length > RowTextLimit) text = text[..RowTextLimit];
         var builder = new StringBuilder(text.Length);
         var lastWasBreak = false;
@@ -93,7 +85,4 @@ public static class HistoryView
             _ => "File",
         };
     }
-
-    private static bool Contains(string? text, string query) =>
-        text is not null && CultureInfo.CurrentCulture.CompareInfo.IndexOf(text, query, CompareOptions.IgnoreCase | CompareOptions.IgnoreNonSpace) >= 0;
 }

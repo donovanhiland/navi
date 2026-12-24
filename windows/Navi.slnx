@@ -1,5 +1,6 @@
 <Solution>
   <Folder Name="/bench/">
+    <Project Path="bench/History.Bench/History.Bench.csproj" />
     <Project Path="bench/Navi.Core.Bench/Navi.Core.Bench.csproj" />
   </Folder>
   <Folder Name="/tests/">

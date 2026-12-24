@@ -600,6 +600,7 @@ cd telemetry && npm test                # usage server tests (Node 24, node:sqli
 cd telemetry && npx wrangler deploy     # deploy the usage server (Cloudflare login needed)
 cd windows && dotnet test Navi.slnx     # Windows build: Core tests, run on this Mac (.NET 10 SDK in ~/.dotnet)
 windows/scripts/history-bench.ps1 [-Baseline origin/main] [-Sizes 200]  # on Windows: history store benchmark, old code against new (docs/performance.md)
+cd windows && dotnet run -c Release --project bench/History.Bench -- [--sizes 200,1000,5000] [--snapshots <folder>]  # on Windows: Win+V search, picker, and thumbnail times on synthetic history, on a hidden desktop
 cd windows && dotnet build App/App.csproj  # builds the WPF app on the Mac; it runs only on Windows
 windows/scripts/dev.ps1 [fresh|stop]    # on Windows: build and run Navi Dev
 scripts/dev.sh          # build and run Navi Dev in place of Navi (fresh: wipe it first; stop: back to Navi)
@@ -778,6 +779,19 @@ on a Windows 11 PC with 4K and portrait 150% displays:
   process exit, so any new exit path must too. `FilePath` waits for that file's write. A
   new item's hash is empty until the writer fills it in. An image that cannot be written
   leaves the list after `AddFile` has returned.
+  The picker is one window, built when Navi is idle, kept filled off screen, and moved to the
+  mouse on `Win+V`. It binds the rows in view first (`HistoryRow`, reused) and the rest in
+  small batches; only the rows that changed are redrawn. While open it also checks every
+  100 ms which window is in front, because Windows does not always say when focus leaves.
+  `HistorySearch` ignores case and
+  accents, and character width and curly quotes too: plain ASCII text is searched as it is,
+  other text through a folded copy that lives as long as the text (`SearchFold`). When a
+  character or the Windows language is outside what `SearchFold` covers (Japanese, Korean,
+  Turkish, Nordic, and a few more), the slower culture comparison decides, so nothing it
+  finds is missed; `HistorySearchTests` checks that. `HistoryThumbnails` keeps at most
+  48 MB of thumbnails in memory and a small copy of each large picture in
+  `<id>.preview.png`, valid only while its file time equals the picture's. A copied bitmap
+  is encoded off the UI thread; `Win+V` waits for it (`ClipboardWatcher.Settle`).
 - **Talk to type (W5):** hold Right Alt (Right Ctrl in Settings) through the keyboard
   hook; the mic is read with WASAPI (`AudioCapture`), Parakeet TDT 0.6B v3 int8 runs
   on the CPU through sherpa-onnx (`SpeechModel`, `Transcriber`; the model downloads

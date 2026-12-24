@@ -220,6 +220,7 @@ public sealed class TelemetryTests : IDisposable
         inbox.MoveFileIn(source, "mp4", CaptureKind.Recording);
         inbox.AddText("   ");
         inbox.Touch(inbox.Items[0].Id);
+        inbox.Flush();
         Assert.Equal([CaptureKind.Text, CaptureKind.Text, CaptureKind.Dictation, CaptureKind.Screenshot, CaptureKind.Recording], added);
     }
 

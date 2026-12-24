@@ -315,3 +315,76 @@ hook now has its own thread.
 
 `NAVI_BENCH=1` runs the PNG benchmark in the test project:
 `windows/tests/Navi.Core.Tests/bin/Release/net10.0/Navi.Core.Tests.exe -method "*Bench_4k"`.
+
+### History store on Windows
+
+What a history change costs, `main` at `b65b352` against the change, December 2026. Ryzen 7
+H 255, Windows 11, two alternating runs per size. **Other programs kept the CPU at 100%
+the whole time**, so medians that wait for the disk swing by several times. Each cell is the
+median in ms, before → after, then the time saved in the medians (bold) and in the fastest
+runs. A minus sign means slower. Goal: 80%.
+
+What the caller (the UI thread) waits for. Every median meets the goal. The fastest runs miss
+it once: copying a known image again at 200 items, because the image has to be hashed.
+
+| Scenario | 200 items | 1,000 items | 5,000 items |
+|---|---:|---:|---:|
+| add text | 23.3 → 0.07 (**99%**; 99%) | 77.9 → 0.10 (**99%**; 99%) | 77.4 → 0.35 (**99%**; 99%) |
+| add 2 MB text | 53.7 → 2.1 (**96%**; 89%) | 55.1 → 2.1 (**96%**; 89%) | 129 → 2.2 (**98%**; 97%) |
+| add when full | 6.2 → 0.04 (**99%**; 99%) | 25.4 → 0.08 (**99%**; 99%) | 88.9 → 0.31 (**99%**; 99%) |
+| bump | 9.5 → 0.06 (**99%**; 98%) | 35.7 → 0.09 (**99%**; 99%) | 75.3 → 0.29 (**99%**; 99%) |
+| touch | 23.2 → 0.03 (**99%**; 99%) | 58.6 → 0.04 (**99%**; 99%) | 69.5 → 0.12 (**99%**; 99%) |
+| pin | 17.0 → 0.03 (**99%**; 99%) | 36.2 → 0.06 (**99%**; 99%) | 59.5 → 0.22 (**99%**; 99%) |
+| remove | 4.9 → 0.07 (**98%**; 98%) | 34.3 → 0.21 (**99%**; 99%) | 102 → 0.41 (**99%**; 99%) |
+| add image (1.5 MB) | 7.9 → 0.06 (**99%**; 99%) | 21.1 → 0.17 (**99%**; 99%) | 98.2 → 0.36 (**99%**; 99%) |
+| add screenshot (1.5 MB) | 152 → 0.04 (**99%**; 99%) | 23.7 → 0.04 (**99%**; 99%) | 162 → 0.06 (**99%**; 99%) |
+| bump image (1.5 MB) | 14.7 → 0.81 (**94%**; 76%) | 29.3 → 0.77 (**97%**; 94%) | 123 → 1.0 (**99%**; 99%) |
+
+Loading, and the total until the change is on disk (most of that now runs in the background):
+
+| Scenario | 200 items | 1,000 items | 5,000 items |
+|---|---:|---:|---:|
+| load, new process | 199 → 45.8 (**77%**; 79%) | 360 → 78.4 (**78%**; 80%) | 410 → 72.2 (**82%**; 83%) |
+| load | 3.5 → 3.1 (**12%**; 18%) | 17.9 → 10.1 (**43%**; 74%) | 139 → 45.9 (**67%**; 78%) |
+| first save after load | 81.8 → 13.6 (**83%**; 49%) | 78.9 → 80.9 (**-3%**; 17%) | 73.7 → 72.3 (**2%**; 12%) |
+| 10 adds in a row, total | 86.1 → 17.2 (**80%**; 96%) | 275 → 8.0 (**97%**; 96%) | 1510 → 27.7 (**98%**; 98%) |
+| add text, total | 23.3 → 11.7 (**50%**; 75%) | 77.9 → 6.3 (**92%**; 72%) | 77.4 → 16.4 (**79%**; 75%) |
+| add 2 MB text, total | 53.7 → 75.0 (**-40%**; 32%) | 55.1 → 16.6 (**70%**; 39%) | 129 → 34.3 (**73%**; 76%) |
+| add when full, total | 6.2 → 5.9 (**4%**; 39%) | 25.4 → 22.2 (**12%**; 71%) | 88.9 → 117 (**-32%**; 51%) |
+| bump, total | 9.5 → 3.9 (**59%**; 28%) | 35.7 → 7.7 (**78%**; 84%) | 75.3 → 62.1 (**18%**; 62%) |
+| touch, total | 23.2 → 2.9 (**88%**; 27%) | 58.6 → 6.5 (**89%**; 63%) | 69.5 → 84.8 (**-22%**; 68%) |
+| pin, total | 17.0 → 3.7 (**78%**; 39%) | 36.2 → 5.5 (**85%**; 53%) | 59.5 → 52.7 (**11%**; 72%) |
+| remove, total | 4.9 → 3.2 (**35%**; 14%) | 34.3 → 9.2 (**73%**; 58%) | 102 → 45.0 (**56%**; 74%) |
+| add image (1.5 MB), total | 7.9 → 30.9 (**-291%**; 11%) | 21.1 → 52.7 (**-150%**; 57%) | 98.2 → 258 (**-163%**; 73%) |
+| add screenshot (1.5 MB), total | 152 → 35.7 (**76%**; 22%) | 23.7 → 31.4 (**-32%**; 41%) | 162 → 126 (**22%**; 84%) |
+| bump image (1.5 MB), total | 14.7 → 13.8 (**6%**; 17%) | 29.3 → 4.5 (**84%**; 71%) | 123 → 89.6 (**27%**; 84%) |
+
+Most totals for one change, and warm loads, miss 80%:
+
+- **One change, total.** Creating and renaming a file costs 1 to 2 ms here however little is
+  written, and the fastest save at 200 items took about 2 ms before. The file stays one JSON
+  list that is replaced in one step, so that floor stays. Changes in a row share a save.
+- **First save after launch.** Every item is encoded once; later saves encode only what
+  changed.
+- **Warm load.** At 200 items it is mostly opening the file. The app loads once, in a new
+  process.
+- **Slower medians.** `add image, total` was slower in the median at every size, so it was
+  checked again: five alternating pairs of 50 images at 200 items, and the median was lower
+  every time (by 3% to 53%). The other slower medians were not run again; their fastest runs
+  are quicker than before.
+
+How: `Inbox` keeps a sorted array and moves one item in it. `HistoryWriter` saves
+snapshots in the background, in order, and skips ones that a newer snapshot replaced.
+`HistoryEncoder` keeps the bytes of items that did not change, which costs about the size of
+`history.json` in memory. `HistoryReader` parses without reflection, in parallel from
+1 MB; a file it does not accept goes to the old JSON reader, which decides. Image files are
+written and hashed in the background, and a copied image is hashed first only when a kept
+image may have the same size.
+
+```powershell
+windows/scripts/history-bench.ps1 -Sizes 200    # builds main and this checkout, runs them in turn
+```
+
+`-NoBuild` runs the last builds again, `-Rounds 1` is quicker, `-Baseline <ref>` picks the old
+code. One size and one round takes about a minute on a busy PC, plus the build. It uses
+made-up items in a temp folder, never your history.

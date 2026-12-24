@@ -537,7 +537,7 @@ Xnapper's backgrounds, and macshot's auto-redact.
 | `Packages/NaviRecording` | Screen recording engine, record bar, camera bubble, overlays, GIF, trim |
 | `Packages/NaviDictation` | Talk to type: Talk Key (fn by default), speech, cleanup, pill, paste |
 | `Packages/NaviCapture` | Selection overlay and all-in-one bar, ScreenCaptureKit capture, corner cards, `Annotate/`, `Extras/` (pin, OCR, toast), `Scroll/`, `Background/` |
-| `windows/` | The Windows app: `Navi.slnx`, `Navi.Core`, `App`, `tests/` |
+| `windows/` | The Windows app: `Navi.slnx`, `Navi.Core`, `App`, `tests/`, `bench/` |
 | `shared-fixtures/` | Files both apps' tests read, such as history files each app wrote |
 | `docs/windows-plan.html` | Windows prototype, feature map, keys, plan, decisions |
 | `docs/capture-plan.html` | Prototype, feature map, and plan |
@@ -586,6 +586,7 @@ MODE=dry-run VERSION=9.9.9 BUILD=1 NOTES=x SKIP_TESTS=1 scripts/ci-release.sh  #
 cd telemetry && npm test                # usage server tests (Node 24, node:sqlite stands in for D1)
 cd telemetry && npx wrangler deploy     # deploy the usage server (Cloudflare login needed)
 cd windows && dotnet test Navi.slnx     # Windows build: Core tests, run on this Mac (.NET 10 SDK in ~/.dotnet)
+windows/scripts/history-bench.ps1 [-Baseline origin/main] [-Sizes 200]  # on Windows: history store benchmark, old code against new (docs/performance.md)
 cd windows && dotnet build App/App.csproj  # builds the WPF app on the Mac; it runs only on Windows
 windows/scripts/dev.ps1 [fresh|stop]    # on Windows: build and run Navi Dev
 scripts/dev.sh          # build and run Navi Dev in place of Navi (fresh: wipe it first; stop: back to Navi)
@@ -757,7 +758,13 @@ on a Windows 11 PC with 4K and portrait 150% displays:
 - **History (W1):** `ClipboardWatcher` keeps text and images (skips Navi's own
   `Navi.Own` copies and password manager items). `Win+V` opens `HistoryPicker` at the
   mouse with the Maccy keys, scope chips, and a preview; Enter pastes into the window
-  that was in front.
+  that was in front. `Inbox` changes its list on the UI thread and hands a snapshot to
+  `HistoryWriter`, like the Mac: `history.json`, new image files, hashes, and deletes run
+  in the background, in order, and a newer snapshot replaces one that has not started.
+  `Inbox.Flush()` waits for all of it; `NaviApp` calls it on quit, session end, and
+  process exit, so any new exit path must too. `FilePath` waits for that file's write. A
+  new item's hash is empty until the writer fills it in. An image that cannot be written
+  leaves the list after `AddFile` has returned.
 - **Talk to type (W5):** hold Right Alt (Right Ctrl in Settings) through the keyboard
   hook; the mic is read with WASAPI (`AudioCapture`), Parakeet TDT 0.6B v3 int8 runs
   on the CPU through sherpa-onnx (`SpeechModel`, `Transcriber`; the model downloads

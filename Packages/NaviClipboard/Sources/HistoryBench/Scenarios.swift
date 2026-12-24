@@ -110,6 +110,26 @@ private func benchmarkSize(_ count: Int, options: BenchOptions) throws -> SizeRe
         scenarios.append(ScenarioResult(name: "add-large-mixed", milliseconds: addLarge.milliseconds))
     }
 
+    if options.wants("add-mixed") {
+        var addedMixed: UUID?
+        var mixedCounter = 0
+        let addMixed = sample(runs, prepare: { () -> String in
+            if let id = addedMixed {
+                inbox.remove(id)
+                inbox.flush()
+                addedMixed = nil
+            }
+            mixedCounter += 1
+            return "bench mixed \(mixedCounter) " + mixedText
+        }, run: { text in
+            addedMixed = inbox.add(text: text)?.id
+            return 1
+        })
+        if let id = addedMixed { inbox.remove(id) }
+        inbox.flush()
+        scenarios.append(ScenarioResult(name: "add-mixed", milliseconds: addMixed.milliseconds))
+    }
+
     let queries = SearchQueries(options.corpus)
     for (name, query) in queries.warm where options.wants(name) {
         let result = sample(runs, prepare: { () }, run: { _ in inbox.search(query).count })
@@ -173,6 +193,8 @@ private func seedHugeHistory(_ count: Int, options: BenchOptions, in directory: 
     inbox.add(text: "bench huge " + hugeText)
     inbox.flush()
 }
+
+private let mixedText = String(repeating: "Привет мир 日本語のテキスト ação नमस्ते مرحبا 😀 ", count: 160)
 
 private let hugeText = String(repeating: "Привет мир 日本語のテキスト 😀 ", count: 40_000)
 

@@ -59,6 +59,10 @@ public sealed class NaviApp : IDisposable
         inbox = new Inbox(directory);
         updater = new Updater(application.Shutdown);
         telemetry = new Telemetry(settings, inbox, directory);
+        application.SessionEnding += (_, _) => inbox.Flush();
+        application.Exit += (_, _) => inbox.Flush();
+        AppDomain.CurrentDomain.ProcessExit += (_, _) => inbox.Flush();
+        AppDomain.CurrentDomain.UnhandledException += (_, _) => inbox.Flush();
     }
 
     public void Start()
@@ -135,6 +139,7 @@ public sealed class NaviApp : IDisposable
         clipboard?.Dispose();
         hotKeys?.Dispose();
         tray?.Dispose();
+        inbox.Flush();
     }
 
     private static void OnDisplaysChanged(object? sender, EventArgs e) => ScreenGrabber.Reset();

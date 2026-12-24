@@ -332,6 +332,25 @@ enum SpokenNumbers {
         at some that this any the one a which every
         """)
 
+    private static let seriesLinks = words("and or but plus")
+    private static let seriesArticles = words("a an some")
+    private static let openingLeads = words("""
+        at on in for to from by with after before of if when the these those all once since during
+        """)
+    private static let looseNouns = words("thing way point time go hand side sense bit another")
+    private static let spanNouns = words("""
+        second minute hour day night morning afternoon evening weekend week month year
+        """)
+    private static let notAfterOne = words("""
+        got made said took gave lost kept ran broke died fell went still always never just only already even again too
+        either each per about like here there now today yesterday tomorrow tonight out up down back off away missing
+        come go if though although however maybe
+        """)
+    private static let irregularSingulars = [
+        "people": "person", "children": "child", "men": "man", "women": "woman", "feet": "foot", "teeth": "tooth",
+        "mice": "mouse", "geese": "goose",
+    ]
+
     private static func number(of word: String) -> NumberWord? {
         if let value = digitWords[word] { return NumberWord(kind: .digit, value: value) }
         if let value = teenWords[word] { return NumberWord(kind: .teen, value: value) }
@@ -1062,7 +1081,7 @@ enum SpokenNumbers {
         let next = after(t, i)
         if oneUnits.contains(next) || (next == "minute" && minuteLeads.contains(lead)) { return true }
         if lead == "at", clockDays.contains(next) { return true }
-        if isLabelled(t, i) || isLinked(t, i) { return true }
+        if isLabelled(t, i) || isLinked(t, i) || countsWithOthers(t, i) { return true }
         if next == "and", numericAfter(t, i, 2), ["", "are", "were"].contains(after(t, i, 3)), !pronounLeads.contains(lead) {
             return true
         }
@@ -1071,6 +1090,175 @@ enum SpokenNumbers {
             (t[k].word == "two" || t[k].word == "2") && t[k].trail == t[i].trail
                 && (t[k].startsSentence || t[k - 1].trail == ",")
         }
+    }
+
+    private static func countsWithOthers(_ t: [Token], _ i: Int) -> Bool {
+        countsOneThing(t, i) && (seriesAfter(t, i) || seriesBefore(t, i) || sameNounCounted(t, i))
+    }
+
+    private static func countsOneThing(_ t: [Token], _ i: Int) -> Bool {
+        guard t[i].word == "one", !t[i].hasDigit, !t[i].protected, !followsNumber(t, i) else { return false }
+        let lead = before(t, i)
+        if lead == "no" || lead == "not" || (lead != "only" && pronounLeads.contains(lead)) { return false }
+        if possessives.contains(lead) || labels.contains(lead) || echoedLabels.contains(lead) { return false }
+        let noun = after(t, i)
+        guard !noun.isEmpty, !isNumeric(t[i + 1]), !isPlural(t, i + 1) else { return false }
+        if nounStops.contains(noun) || notAfterOne.contains(noun) || fractions.contains(noun) || notPlural.contains(noun) {
+            return false
+        }
+        if noun.contains("'") || noun.contains("’") { return false }
+        if noun.hasSuffix("ly"), noun != "family" { return false }
+        if noun.count > 4, noun.hasSuffix("ed"), !noun.hasSuffix("eed") { return false }
+        return !(1...3).contains { looseNouns.contains(after(t, i, $0)) }
+    }
+
+    private static func isSeriesWord(_ t: [Token], _ k: Int) -> Bool {
+        !isNumeric(t[k]) && !t[k].core.isEmpty && (t[k].word == "of" || !nounStops.contains(t[k].word))
+    }
+
+    private static func itemEnd(_ t: [Token], from first: Int) -> Int? {
+        var k = first
+        while k < t.count, k < first + 5 {
+            guard isSeriesWord(t, k) else { return nil }
+            if !t[k].open || k + 1 == t.count { return k }
+            if seriesLinks.contains(t[k + 1].word) || afterBullet(t, k + 1) > k + 1 { return k }
+            k += 1
+        }
+        return nil
+    }
+
+    private static func afterBullet(_ t: [Token], _ k: Int) -> Int {
+        var cue = k
+        if cue + 1 < t.count, ["next", "new", "another", "last"].contains(t[cue].word), t[cue].open { cue += 1 }
+        guard cue < t.count, t[cue].word == "bullet" else { return k }
+        return t[cue].open && cue + 1 < t.count && t[cue + 1].word == "point" ? cue + 2 : cue + 1
+    }
+
+    private static func beforeBullet(_ t: [Token], _ k: Int) -> Int {
+        for size in 1...3 where k - size + 1 >= 0 {
+            guard afterBullet(t, k - size + 1) == k + 1 else { continue }
+            if size == 3 || k - size < 0 || afterBullet(t, k - size) != k + 1 { return k - size }
+        }
+        return k
+    }
+
+    private static func countEnd(_ t: [Token], _ k: Int) -> Int? {
+        if t[k].protected || followsNumber(t, k) { return nil }
+        if t[k].hasDigit {
+            let isPlain = t[k].lead.isEmpty && t[k].core != "1" && t[k].core.allSatisfy { $0.isASCII && $0.isNumber }
+            return isPlain ? k : nil
+        }
+        guard let count = cardinal(t, at: k), !count.ambiguous, count.value >= 2,
+              number(t, at: k, forced: false).isEdit(at: k) else { return nil }
+        return count.end
+    }
+
+    private static func countedNoun(_ t: [Token], after end: Int) -> Int? {
+        for ahead in 1...3 {
+            let word = after(t, end, ahead)
+            guard !word.isEmpty, isSeriesWord(t, end + ahead) else { return nil }
+            if units.contains(word) || isPlural(t, end + ahead) || isPluralName(t[end + ahead]) { return end + ahead }
+        }
+        return nil
+    }
+
+    private static func isPluralName(_ token: Token) -> Bool {
+        isCapitalised(token) && token.core.allSatisfy(\.isLetter) && token.word.hasSuffix("s") && !token.word.hasSuffix("ss")
+    }
+
+    private static func isSizeOnly(_ t: [Token], after end: Int, to last: Int) -> Bool {
+        last > end && ((end + 1)...last).allSatisfy { bridges.contains(t[$0].word) }
+    }
+
+    private static func singular(_ word: String) -> String {
+        if let single = irregularSingulars[word] { return single }
+        if word.hasSuffix("ies"), word.count > 4 { return String(word.dropLast(3)) + "y" }
+        if ["sses", "shes", "ches", "xes", "zes"].contains(where: { word.hasSuffix($0) }) { return String(word.dropLast(2)) }
+        return word.hasSuffix("s") ? String(word.dropLast()) : word
+    }
+
+    private static func pairs(_ t: [Token], one: Int, noun: Int?, bare: Bool) -> Bool {
+        let oneSpans = spanNouns.contains(t[one + 1].word)
+        let otherSpans = noun.map { spanNouns.contains(singular(t[$0].word)) } ?? false
+        return oneSpans == otherSpans || (otherSpans && !bare)
+    }
+
+    private static func seriesAfter(_ t: [Token], _ i: Int) -> Bool {
+        var start = i
+        while let last = itemEnd(t, from: start + 1), last + 1 < t.count {
+            var next = afterBullet(t, last + 1)
+            var linked = next > last + 1
+            if !linked, !joins(t[last]) { return false }
+            if next + 1 < t.count, seriesLinks.contains(t[next].word), t[next].open {
+                linked = true
+                next += 1
+            }
+            guard next < t.count else { return false }
+            if let end = countEnd(t, next) {
+                let noun = countedNoun(t, after: end)
+                let close = itemEnd(t, from: end + 1)
+                if noun == nil {
+                    guard let close, isSizeOnly(t, after: end, to: close) else { return false }
+                }
+                if !linked {
+                    guard let close, !openingLeads.contains(before(t, i)) else { return false }
+                    if let noun, noun != close, after(t, noun) != "of" { return false }
+                }
+                return pairs(t, one: i, noun: noun, bare: !linked)
+            }
+            guard seriesArticles.contains(t[next].word) || countsOneThing(t, next) else { return false }
+            start = next
+        }
+        return false
+    }
+
+    private static func seriesBefore(_ t: [Token], _ i: Int) -> Bool {
+        var start = i
+        while start > 1 {
+            var last = beforeBullet(t, start - 1)
+            let bullet = last < start - 1
+            var linked = bullet
+            if last > 0, seriesLinks.contains(t[last].word), t[last].open {
+                linked = true
+                last -= 1
+            }
+            guard last >= 1, bullet || t[last].trail == "," || (linked && t[last].open) else { return false }
+            var found: Int?
+            var k = last - 1
+            while k >= 0, k >= last - 5, t[k].open {
+                if let end = countEnd(t, k), itemEnd(t, from: end + 1) == last {
+                    let noun = countedNoun(t, after: end)
+                    if noun == nil, !isSizeOnly(t, after: end, to: last) { return false }
+                    return (linked || !openingLeads.contains(before(t, k))) && pairs(t, one: i, noun: noun, bare: !linked)
+                }
+                if seriesArticles.contains(t[k].word) || countsOneThing(t, k), itemEnd(t, from: k + 1) == last {
+                    found = k
+                    break
+                }
+                k -= 1
+            }
+            guard let found else { return false }
+            start = found
+        }
+        return false
+    }
+
+    private static func sameNounCounted(_ t: [Token], _ i: Int) -> Bool {
+        var nouns: Set<String> = []
+        for ahead in 1...3 {
+            let word = after(t, i, ahead)
+            guard !word.isEmpty, isSeriesWord(t, i + ahead), word != "of" else { break }
+            if !spanNouns.contains(word), !bridges.contains(word) { nouns.insert(word) }
+        }
+        guard !nouns.isEmpty else { return false }
+        var k = i
+        while !t[k].startsSentence { k -= 1 }
+        while k < t.count, k <= i || !t[k].startsSentence {
+            if k != i, isNumeric(t[k]), let end = countEnd(t, k), let noun = countedNoun(t, after: end),
+               nouns.contains(singular(t[noun].word)) { return true }
+            k += 1
+        }
+        return false
     }
 
     private static func zeroIsNumeral(_ t: [Token], _ i: Int) -> Bool {

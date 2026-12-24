@@ -115,7 +115,8 @@ Desktop Icons). Not checked yet: the `⌥⇧⌘N` menu and a second display.
   "2 options", "step 4", "between 5 and 7", money, percents, dates,
   "at 3:30", phone numbers, codes, "24/7". Words are the exception: "one"
   unless a label, unit, range, or sum shows it is a number ("one of them", "one
-  idea", but "step 1", "1 or 2"), "those two", "a day or two", idioms ("cloud
+  idea", but "step 1", "1 or 2"), or the same sentence counts other things too
+  ("1 apple and 2 pears", "1 email to Sam and 2 emails to Alex"), "those two", "a day or two", idioms ("cloud
   nine"), fractions, names ("Five Guys"), "a hundred percent", and anything with
   two readings ("four ninety nine"). Two numbers in a row keep the first as a
   word ("two 16 inch monitors"). Vocabulary words stay as said. The Windows app

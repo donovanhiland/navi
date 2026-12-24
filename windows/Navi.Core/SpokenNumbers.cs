@@ -324,6 +324,29 @@ public static partial class SpokenNumbers
     private static readonly HashSet<string> RangeNouns = Set("percent per dollars ratio odds score lead vote split margin");
     private static readonly HashSet<string> NotDecimalLeads = Set("at some that this any the one a which every");
 
+    private static readonly HashSet<string> SeriesLinks = Set("and or but plus");
+    private static readonly HashSet<string> SeriesArticles = Set("a an some");
+    private static readonly HashSet<string> OpeningLeads = Set(
+        "at on in for to from by with after before of if when the these those all once since during");
+    private static readonly HashSet<string> LooseNouns = Set("thing way point time go hand side sense bit another");
+    private static readonly HashSet<string> SpanNouns = Set(
+        "second minute hour day night morning afternoon evening weekend week month year");
+    private static readonly HashSet<string> NotAfterOne = Set(
+        "got made said took gave lost kept ran broke died fell went still always never just only already even again too "
+        + "either each per about like here there now today yesterday tomorrow tonight out up down back off away missing "
+        + "come go if though although however maybe");
+    private static readonly Dictionary<string, string> IrregularSingulars = new()
+    {
+        ["people"] = "person",
+        ["children"] = "child",
+        ["men"] = "man",
+        ["women"] = "woman",
+        ["feet"] = "foot",
+        ["teeth"] = "tooth",
+        ["mice"] = "mouse",
+        ["geese"] = "goose",
+    };
+
     private static (Kind Kind, long Value)? KindOf(string word)
     {
         if (DigitWords.TryGetValue(word, out var value)) return (Kind.Digit, value);
@@ -1046,11 +1069,180 @@ public static partial class SpokenNumbers
         var next = After(t, i);
         if (OneUnits.Contains(next) || (next == "minute" && MinuteLeads.Contains(Before(t, i)))) return true;
         if (Before(t, i) == "at" && ClockDays.Contains(next)) return true;
-        if (IsLabelled(t, i) || IsLinked(t, i)) return true;
+        if (IsLabelled(t, i) || IsLinked(t, i) || CountsWithOthers(t, i)) return true;
         if (next == "and" && NumericAfter(t, i, 2) && After(t, i, 3) is "" or "are" or "were" && !PronounLeads.Contains(Before(t, i))) return true;
         return t[i].StartsSentence && t[i].Trail is "," or ":"
             && Enumerable.Range(i + 1, t.Count - i - 1).Any(k =>
                 t[k].Word is "two" or "2" && t[k].Trail == t[i].Trail && (t[k].StartsSentence || t[k - 1].Trail == ","));
+    }
+
+    private static bool CountsWithOthers(List<Token> t, int i) =>
+        CountsOneThing(t, i) && (SeriesAfter(t, i) || SeriesBefore(t, i) || SameNounCounted(t, i));
+
+    private static bool CountsOneThing(List<Token> t, int i)
+    {
+        if (t[i].Word != "one" || t[i].HasDigit || t[i].Protected || FollowsNumber(t, i)) return false;
+        var before = Before(t, i);
+        if (before is "no" or "not" || (before != "only" && PronounLeads.Contains(before)) || Possessives.Contains(before)
+            || Labels.Contains(before) || EchoedLabels.Contains(before)) return false;
+        var noun = After(t, i);
+        if (noun.Length == 0 || IsNumeric(t[i + 1]) || NounStops.Contains(noun) || NotAfterOne.Contains(noun) || Fractions.Contains(noun)
+            || NotPlural.Contains(noun) || IsPlural(t, i + 1) || noun.Contains('\'') || noun.Contains('’')) return false;
+        if (noun.EndsWith("ly", StringComparison.Ordinal) && noun != "family") return false;
+        if (noun.Length > 4 && noun.EndsWith("ed", StringComparison.Ordinal) && !noun.EndsWith("eed", StringComparison.Ordinal)) return false;
+        return !Enumerable.Range(1, 3).Any(ahead => LooseNouns.Contains(After(t, i, ahead)));
+    }
+
+    private static bool IsSeriesWord(List<Token> t, int k) =>
+        !IsNumeric(t[k]) && t[k].Core.Length > 0 && (t[k].Word == "of" || !NounStops.Contains(t[k].Word));
+
+    private static int? ItemEnd(List<Token> t, int first)
+    {
+        for (var k = first; k < t.Count && k < first + 5; k++)
+        {
+            if (!IsSeriesWord(t, k)) return null;
+            if (!t[k].Open || k + 1 == t.Count || SeriesLinks.Contains(t[k + 1].Word) || AfterBullet(t, k + 1) > k + 1) return k;
+        }
+        return null;
+    }
+
+    private static int AfterBullet(List<Token> t, int k)
+    {
+        var cue = k;
+        if (cue + 1 < t.Count && t[cue].Word is "next" or "new" or "another" or "last" && t[cue].Open) cue++;
+        if (cue >= t.Count || t[cue].Word != "bullet") return k;
+        return t[cue].Open && cue + 1 < t.Count && t[cue + 1].Word == "point" ? cue + 2 : cue + 1;
+    }
+
+    private static int BeforeBullet(List<Token> t, int k)
+    {
+        for (var size = 1; size <= 3 && k - size + 1 >= 0; size++)
+        {
+            if (AfterBullet(t, k - size + 1) == k + 1 && (size == 3 || k - size < 0 || AfterBullet(t, k - size) != k + 1)) return k - size;
+        }
+        return k;
+    }
+
+    private static int? CountEnd(List<Token> t, int k)
+    {
+        if (t[k].Protected || FollowsNumber(t, k)) return null;
+        if (t[k].HasDigit) return t[k].Lead.Length == 0 && t[k].Core.All(char.IsAsciiDigit) && t[k].Core != "1" ? k : null;
+        return Cardinal(t, k) is { Ambiguous: false, Value: >= 2 } number && Number(t, k, forced: false).IsEditAt(k) ? number.End : null;
+    }
+
+    private static int? CountedNoun(List<Token> t, int end)
+    {
+        for (var ahead = 1; ahead <= 3; ahead++)
+        {
+            var word = After(t, end, ahead);
+            if (word.Length == 0 || !IsSeriesWord(t, end + ahead)) return null;
+            if (Units.Contains(word) || IsPlural(t, end + ahead) || IsPluralName(t[end + ahead])) return end + ahead;
+        }
+        return null;
+    }
+
+    private static bool IsPluralName(Token token) =>
+        IsCapitalised(token) && token.Core.All(char.IsLetter) && token.Word.EndsWith('s') && !token.Word.EndsWith("ss", StringComparison.Ordinal);
+
+    private static bool IsSizeOnly(List<Token> t, int end, int last) =>
+        last > end && Enumerable.Range(end + 1, last - end).All(k => Bridges.Contains(t[k].Word));
+
+    private static string Singular(string word)
+    {
+        if (IrregularSingulars.TryGetValue(word, out var single)) return single;
+        if (word.EndsWith("ies", StringComparison.Ordinal) && word.Length > 4) return word[..^3] + "y";
+        string[] doubled = ["sses", "shes", "ches", "xes", "zes"];
+        if (doubled.Any(ending => word.EndsWith(ending, StringComparison.Ordinal))) return word[..^2];
+        return word.EndsWith('s') ? word[..^1] : word;
+    }
+
+    private static bool Pairs(List<Token> t, int one, int? noun, bool bare)
+    {
+        var oneSpans = SpanNouns.Contains(t[one + 1].Word);
+        var otherSpans = noun is { } k && SpanNouns.Contains(Singular(t[k].Word));
+        return oneSpans == otherSpans || (otherSpans && !bare);
+    }
+
+    private static bool SeriesAfter(List<Token> t, int i)
+    {
+        var start = i;
+        while (ItemEnd(t, start + 1) is { } last && last + 1 < t.Count)
+        {
+            var next = last + 1;
+            var bullet = AfterBullet(t, next);
+            var linked = bullet > next;
+            if (!linked && t[last].Trail is not ("" or ",")) return false;
+            next = bullet;
+            if (next + 1 < t.Count && SeriesLinks.Contains(t[next].Word) && t[next].Open)
+            {
+                linked = true;
+                next++;
+            }
+            if (next >= t.Count) return false;
+            if (CountEnd(t, next) is { } end)
+            {
+                var noun = CountedNoun(t, end);
+                if (noun is null && !(ItemEnd(t, end + 1) is { } size && IsSizeOnly(t, end, size))) return false;
+                if (!linked && (OpeningLeads.Contains(Before(t, i)) || ItemEnd(t, end + 1) is not { } close
+                    || (noun is { } counted && counted != close && After(t, counted) != "of"))) return false;
+                return Pairs(t, i, noun, !linked);
+            }
+            if (!SeriesArticles.Contains(t[next].Word) && !CountsOneThing(t, next)) return false;
+            start = next;
+        }
+        return false;
+    }
+
+    private static bool SeriesBefore(List<Token> t, int i)
+    {
+        var start = i;
+        while (start > 1)
+        {
+            var last = BeforeBullet(t, start - 1);
+            var bullet = last < start - 1;
+            var linked = bullet;
+            if (last > 0 && SeriesLinks.Contains(t[last].Word) && t[last].Open)
+            {
+                linked = true;
+                last--;
+            }
+            if (last < 1 || (!bullet && !(t[last].Trail == "," || (linked && t[last].Open)))) return false;
+            var found = false;
+            for (var k = last - 1; k >= 0 && k >= last - 5 && t[k].Open; k--)
+            {
+                if (CountEnd(t, k) is { } end && ItemEnd(t, end + 1) == last)
+                {
+                    var noun = CountedNoun(t, end);
+                    if (noun is null && !IsSizeOnly(t, end, last)) return false;
+                    return (linked || !OpeningLeads.Contains(Before(t, k))) && Pairs(t, i, noun, !linked);
+                }
+                if ((SeriesArticles.Contains(t[k].Word) || CountsOneThing(t, k)) && ItemEnd(t, k + 1) == last)
+                {
+                    start = k;
+                    found = true;
+                    break;
+                }
+            }
+            if (!found) return false;
+        }
+        return false;
+    }
+
+    private static bool SameNounCounted(List<Token> t, int i)
+    {
+        var nouns = new HashSet<string>();
+        for (var ahead = 1; ahead <= 3 && After(t, i, ahead) is { Length: > 0 } word && IsSeriesWord(t, i + ahead) && word != "of"; ahead++)
+        {
+            if (!SpanNouns.Contains(word) && !Bridges.Contains(word)) nouns.Add(word);
+        }
+        if (nouns.Count == 0) return false;
+        var first = i;
+        while (!t[first].StartsSentence) first--;
+        for (var k = first; k < t.Count && (k <= i || !t[k].StartsSentence); k++)
+        {
+            if (k != i && IsNumeric(t[k]) && CountEnd(t, k) is { } end && CountedNoun(t, end) is { } noun && nouns.Contains(Singular(t[noun].Word))) return true;
+        }
+        return false;
     }
 
     private static bool ZeroIsNumeral(List<Token> t, int i)

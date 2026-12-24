@@ -8,7 +8,7 @@ public sealed class SettingsPagesTests
     public void SidebarMatchesTheMacOrder()
     {
         Assert.Equal(
-            ["Capture", "Talk to Type", "History", "General", "Permissions", "About"],
+            ["Capture", "Talk to Type", "Vocabulary", "History", "General", "Permissions", "About"],
             SettingsPages.All.Select(SettingsPages.Title));
     }
 

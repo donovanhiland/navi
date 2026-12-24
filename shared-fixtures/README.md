@@ -10,3 +10,9 @@ When one app changes a file format, both test suites must still pass on these fi
   left as words. `format` and `keep` run the whole formatter (`keep` must not change); `lists`,
   `listsKeep`, `punctuation`, and `punctuationKeep` run one step. `oneLine` is the text Windows
   pastes into terminals and one-line fields.
+- `dictation/vocabulary.json`: vocabulary rules both apps follow. `unknown` lists the words the
+  dictionary does not know; every other word counts as known. `swaps` says what a heard phrase
+  becomes (`typed`), or `null` when it must stay. `neighbors` are phrases whose other word must
+  survive. `learning` says which words two or more copied texts teach.
+- `dictation/vocabulary-list.json`: `vocabulary.json` as the Mac writes it.
+  `vocabulary-list-windows.json` is the same list as the Windows app writes it.

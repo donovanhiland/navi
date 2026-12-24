@@ -1,0 +1,68 @@
+{
+  "unknown": [
+    "superbase", "superbases", "supabase", "supabases", "supabass", "nookbox", "nucbox", "nutbox", "gymdisc", "gymdesk", "gymdesks", "graphina",
+    "grafana", "cloudflare", "cloudflur", "kubernetes", "kubernetis", "docusign", "docu", "comdata", "condata", "zapir", "zapier", "velopack",
+    "fluidaudio", "openai", "onit", "andor", "findmy", "signon", "websphere", "highlevel", "loginbutton", "wensday",
+    "elinna", "alinna", "valerio", "valeria", "kristina", "kristian", "marcelo", "marcela", "tesler", "tesla", "prednisone", "prednisolone",
+    "webhooks", "refactorings", "quillmark", "northbeam", "pytorch", "onclick", "ebay", "macos", "vllm", "blorptech", "openapi"
+  ],
+  "swaps": [
+    { "heard": "superbase", "term": "Supabase", "source": "learned", "typed": "Supabase" },
+    { "heard": "Superbase.", "term": "Supabase", "source": "added", "typed": "Supabase." },
+    { "heard": "superbase's", "term": "Supabase", "source": "learned", "typed": "Supabase's" },
+    { "heard": "superbases", "term": "Supabase", "source": "learned", "typed": "Supabases" },
+    { "heard": "condata", "term": "Comdata", "source": "learned", "typed": "Comdata" },
+    { "heard": "gymdisc", "term": "Gymdesk", "source": "learned", "typed": "Gymdesk" },
+    { "heard": "cloudflur", "term": "Cloudflare", "source": "learned", "typed": "Cloudflare" },
+    { "heard": "graphina", "term": "Grafana", "source": "added", "typed": "Grafana" },
+    { "heard": "kubernetis", "term": "Kubernetes", "source": "added", "typed": "Kubernetes" },
+    { "heard": "gym desk", "term": "Gymdesk", "source": "learned", "typed": "Gymdesk" },
+    { "heard": "docu sign", "term": "DocuSign", "source": "learned", "typed": "DocuSign" },
+    { "heard": "sign on", "term": "SignOn", "source": "added", "typed": "SignOn" },
+    { "heard": "open AI", "term": "OpenAI", "source": "added", "typed": "OpenAI" },
+
+    { "heard": "main", "term": "Maint", "source": "learned", "typed": null },
+    { "heard": "mail", "term": "Mailo", "source": "learned", "typed": null },
+    { "heard": "version", "term": "Verizon", "source": "learned", "typed": null },
+    { "heard": "description", "term": "Desription", "source": "learned", "typed": null },
+    { "heard": "come date", "term": "Comdata", "source": "learned", "typed": null },
+    { "heard": "parrot", "term": "Parakeet", "source": "learned", "typed": null },
+    { "heard": "OpenAI", "term": "OpenAPI", "source": "learned", "typed": null },
+    { "heard": "find my", "term": "FindMy", "source": "learned", "typed": null },
+    { "heard": "high level", "term": "HighLevel", "source": "learned", "typed": null },
+    { "heard": "sign on", "term": "SignOn", "source": "learned", "typed": null },
+    { "heard": "gym. Desk", "term": "Gymdesk", "source": "learned", "typed": null },
+    { "heard": "gym, desk", "term": "Gymdesk", "source": "added", "typed": null },
+    { "heard": "gym.” Desk", "term": "Gymdesk", "source": "added", "typed": null },
+    { "heard": "gym… desk", "term": "Gymdesk", "source": "added", "typed": null },
+    { "heard": "gym — desk", "term": "Gymdesk", "source": "added", "typed": null },
+    { "heard": "we've", "term": "Weve", "source": "learned", "typed": null },
+    { "heard": "we've", "term": "Weve", "source": "added", "typed": null },
+    { "heard": "she'll", "term": "Shell", "source": "added", "typed": null },
+    { "heard": "He’ll", "term": "Hell", "source": "added", "typed": null },
+    { "heard": "on it", "term": "Onit", "source": "learned", "typed": null },
+    { "heard": "on it", "term": "Onit", "source": "added", "typed": null },
+    { "heard": "and or", "term": "Andor", "source": "learned", "typed": null },
+    { "heard": "log in", "term": "Login", "source": "added", "typed": null },
+    { "heard": "back up", "term": "Backup", "source": "added", "typed": null },
+    { "heard": "work day", "term": "Workday", "source": "added", "typed": null }
+  ],
+  "neighbors": [
+    { "heard": "a cloudflur", "term": "Cloudflare", "source": "learned", "typed": "a Cloudflare" },
+    { "heard": "my Cloudflare", "term": "Cloudflare", "source": "learned", "typed": "my Cloudflare" },
+    { "heard": "non-Cloudflare", "term": "Cloudflare", "source": "learned", "typed": "non-Cloudflare" }
+  ],
+  "learning": [
+    { "name": "names in the middle of a sentence", "texts": ["ask Quillmark today", "then Quillmark called"], "learned": ["Quillmark"] },
+    { "name": "one item is not enough", "texts": ["ask Quillmark and Quillmark today"], "learned": [] },
+    { "name": "the first word of a sentence does not count", "texts": ["Quillmark said yes. Quillmark works", "Quillmark again"], "learned": [] },
+    { "name": "a bullet, dash or number does not hide the start of a sentence", "texts": ["- Refactorings first", "• Refactorings later", "3) Refactorings"], "learned": [] },
+    { "name": "a word written in lower case more often than not is not a name", "texts": ["How Webhooks Work", "About Webhooks Today", "set up the webhooks", "these webhooks fail", "more webhooks"], "learned": [] },
+    { "name": "product spellings stay, however the rest of the text writes them", "texts": ["use PyTorch", "with PyTorch", "install the pytorch wheel", "try pytorch", "old pytorch"], "learned": ["PyTorch"] },
+    { "name": "names that start small stay", "texts": ["on eBay with macOS and vLLM", "the eBay and macOS and vLLM"], "learned": ["eBay", "macOS", "vLLM"] },
+    { "name": "code names with a short first word are not names", "texts": ["the onClick and toString and isReady", "an onClick with toString and isReady"], "learned": [] },
+    { "name": "two real words with a hyphen are not a name", "texts": ["a Follow-Up for the Twenty-Five", "the Follow-Up on Twenty-Five"], "learned": [] },
+    { "name": "links, mail, keys and long acronyms", "texts": ["see https://quillmark.io and me@Quillmark.io or QK7L2ZXPTA in WEBSERVICES", "at https://quillmark.io and me@Quillmark.io or QK7L2ZXPTA in WEBSERVICES"], "learned": [] },
+    { "name": "code is skipped whole", "texts": ["func go() { Quillmark() }", "func go() { Quillmark() } with Quillmark"], "learned": [] }
+  ]
+}

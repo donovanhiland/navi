@@ -70,7 +70,7 @@ struct VocabularyBooster: Sendable {
             heard: candidate.basePhrase,
             term: candidate.canonicalTerm,
             isLearned: learned.contains(candidate.canonicalTerm),
-            matchedSoundsLike: candidate.matchedAlias != nil,
+            matchedSoundsLike: VocabularyJudge.saysExactly(candidate.basePhrase, candidate.matchedAlias),
             similarity: candidate.similarity,
             termScore: termScore,
             heardScore: heardScore,

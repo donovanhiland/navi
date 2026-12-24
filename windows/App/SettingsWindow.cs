@@ -17,16 +17,19 @@ public sealed class SettingsWindow : Window
 
     private readonly SettingsStore store;
     private readonly Inbox inbox;
+    private readonly VocabularyStore vocabulary;
     private readonly Action checkForUpdates;
+    private VocabularyPage? vocabularyPage;
     private readonly StackPanel sidebar = new() { Margin = new Thickness(8, 12, 8, 8) };
     private readonly StackPanel page = new() { Margin = new Thickness(24, 16, 24, 24) };
     private SettingsPage current = SettingsPage.Capture;
     private bool cleared;
 
-    public SettingsWindow(SettingsStore store, Inbox inbox, Action checkForUpdates)
+    public SettingsWindow(SettingsStore store, Inbox inbox, VocabularyStore vocabulary, Action checkForUpdates)
     {
         this.store = store ?? throw new ArgumentNullException(nameof(store));
         this.inbox = inbox ?? throw new ArgumentNullException(nameof(inbox));
+        this.vocabulary = vocabulary ?? throw new ArgumentNullException(nameof(vocabulary));
         this.checkForUpdates = checkForUpdates ?? throw new ArgumentNullException(nameof(checkForUpdates));
         Title = "Navi Settings";
         Width = NaviTheme.SettingsWindowWidth;
@@ -43,7 +46,11 @@ public sealed class SettingsWindow : Window
         Activated += (_, _) => Render();
         PreviewKeyDown += OnKey;
         store.Changed += OnSettingsChanged;
-        Closed += (_, _) => store.Changed -= OnSettingsChanged;
+        Closed += (_, _) =>
+        {
+            store.Changed -= OnSettingsChanged;
+            vocabularyPage?.Dispose();
+        };
         Render();
     }
 
@@ -94,6 +101,7 @@ public sealed class SettingsWindow : Window
         {
             case SettingsPage.Capture: CapturePage(); break;
             case SettingsPage.TalkToType: TalkToTypePage(); break;
+            case SettingsPage.Vocabulary: page.Children.Add(vocabularyPage ??= new VocabularyPage(vocabulary)); break;
             case SettingsPage.History: HistoryPage(); break;
             case SettingsPage.General: GeneralPage(); break;
             case SettingsPage.Permissions: PermissionsPage(); break;
@@ -154,6 +162,7 @@ public sealed class SettingsWindow : Window
         SettingsPage.Capture => "",
         SettingsPage.TalkToType => "",
         SettingsPage.History => "",
+        SettingsPage.Vocabulary => "\uE82D",
         SettingsPage.General => "",
         SettingsPage.Permissions => "",
         SettingsPage.About => "",
@@ -206,6 +215,7 @@ public sealed class SettingsWindow : Window
             Toggle("Format Spoken Lists", "First, second or bullet make list lines; new line breaks", s.FormatSpokenLists, x => x with { FormatSpokenLists = !x.FormatSpokenLists }),
             Toggle("Spoken Punctuation", "Comma, period, question mark, and dot com become marks", s.SpokenPunctuation, x => x with { SpokenPunctuation = !x.SpokenPunctuation }),
             Toggle("Keep Microphone Ready", "Faster start; the microphone stays on", s.KeepMicrophoneReady, x => x with { KeepMicrophoneReady = !x.KeepMicrophoneReady }),
+            Toggle("Learn Words from Clipboard", "Names and terms you copy get spelled right", s.LearnWordsFromClipboard, x => x with { LearnWordsFromClipboard = !x.LearnWordsFromClipboard }),
             Toggle("Better Cleanup", "1 GB download", s.BetterCleanup, x => x with { BetterCleanup = !x.BetterCleanup }));
     }
 

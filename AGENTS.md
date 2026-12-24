@@ -73,7 +73,12 @@ Desktop Icons). Not checked yet: the `⌥⇧⌘N` menu and a second display.
     scores cannot decide this: in the bench, wrong swaps of real words score up
     to +3.3, right swaps of non-words down to -2.8.
   - An added word may replace real words, but only when its score is at least 1.5 higher.
-  - No swap reaches across a comma or the end of a sentence.
+  - Said the same as everyday words, so refused: a contraction ("she'll" to an added
+    Shell), joins made only of small words ("on it" to Onit; for a learned word, any
+    small word stops the join), and a joined spelling that is itself a plain dictionary
+    word ("log in" to an added Login).
+  - A swap never takes in a neighbor ("my Cloudflare", "non-Cloudflare"), and a plural stays a plural.
+  - No swap reaches across a comma, a dash, a closing quote, or the end of a sentence.
   - When the text has nothing close to a list word, the CTC model does not run.
   Words come from two places: Settings, Vocabulary (type a word, Return), and
   "Learn Words from Clipboard" (on by default), which reads the text items in
@@ -82,12 +87,17 @@ Desktop Icons). Not checked yet: the `⌥⇧⌘N` menu and a second display.
   Wednesday): names mid-sentence, inner capitals (PyTorch, macOS), and acronyms
   of 4 to 6 letters. Never learned: words with digits (access keys, license
   codes), longer words in capitals, one-letter typos of real words, code, links,
-  paths, and camelCase identifiers. When these rules change, raise
+  paths, camelCase identifiers (also `onClick`, `isReady`), hyphenated real words
+  (Twenty-Five), and a word written more often in lower case (webhooks). A bullet or a
+  number does not hide the start of a sentence. When these rules change, raise
   `WordLearner.rulesVersion`: the next launch checks the saved learned words
   once and drops the ones that no longer pass. Parakeet gets at most 64
   terms (Hex's cap): added words first, then the most seen learned words.
   Up to 200 learned words are kept; a learned word that leaves the history
-  stays. Removing a learned word means it is never learned again. The list
+  stays. Removing a learned word (or an added one that is also in the history) means it
+  is never learned again. The Windows app has the same list, learning rules, and guards
+  (`windows/Navi.Core`: `Vocabulary`, `WordLearner`, `VocabularyCorrector`); change both, and
+  `shared-fixtures/dictation/vocabulary.json`, which both test suites read. The list
   is `vocabulary.json` beside `history.json`, so updates keep it and Clear
   History does not touch it. The bench takes `--vocabulary a,b,c` (added),
   `--learned a,b,c`, and `--voices ",Daniel,Karen"`; its `confusable` cases
@@ -804,7 +814,19 @@ on a Windows 11 PC with 4K and portrait 150% displays:
   ("Groceries: Eggs, Milk"), so a line break never runs a command or cuts the text;
   the history keeps the lines. `Dictation` also puts the old clipboard back (`ClipboardSnapshot`). Tap to lock, Esc
   cancels, silence is skipped. Not built: live words, sentence passes while talking,
-  model cleanup, vocabulary, the AltGr check, and Paste Last Dictation.
+  model cleanup, the AltGr check, and Paste Last Dictation.
+- **Vocabulary (W5):** the Mac's list, file format, Settings page, and learning rules
+  (`VocabularyStore`, `VocabularyPage`; `WordWatcher` reads the history 5 s after it
+  changes, off the UI thread, only while Talk to Type is on). `VocabularyCorrector` fixes the
+  text right after Parakeet and before cleanup and formatting. It has no sound scores, so it is
+  stricter than the Mac: a dictionary word is never replaced, not even for an added word; a
+  non-word must sound the same (`SoundKey`), with one vowel off allowed from 7 letters and two
+  from 9; two list words that fit equally mean no swap; names the dictionary knows only get
+  their capital. The dictionary is the Windows spell checker (`WindowsWordList`, `ISpellChecker`:
+  offline, nothing to ship or download). Only words near a list word are looked up, so it adds
+  about 1 ms to 200 words, and it loads on the key press. With no dictionary for the user's languages, only
+  exact spellings are fixed. sherpa-onnx hotwords were tried and left out: they need beam search
+  and turned "the cloud flare" into Cloudflare.
 - **Recording (W6, part):** `Ctrl+Alt+Shift+5` picks an area, shows the record bar
   (Mic, Fullscreen, size, Record), and records H.264 MP4 at 30 fps with the cursor and
   AAC sound (computer audio and the mic, mixed) through Media Foundation

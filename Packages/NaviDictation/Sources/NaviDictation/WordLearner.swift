@@ -11,7 +11,7 @@ public enum WordLearner {
         }
     }
 
-    public static let rulesVersion = 1
+    public static let rulesVersion = 2
     static let maximumAcronymLength = 6
     static let minimumSightings = 2
     static let minimumLength = 4
@@ -21,6 +21,9 @@ public enum WordLearner {
     static let chunkMarkers: [String] = ["://", "@", "/", "\\", "_", "=", "<", ">", "|", "`", "$", "#", "~", "*", "+"]
     static let edgePunctuation = CharacterSet(charactersIn: ".,;:!?\"'()[]“”‘’«»…")
     static let sentenceEnders: Set<Character> = [".", "!", "?"]
+    static let codePrefixes: Set<String> = [
+        "as", "at", "by", "do", "go", "id", "if", "in", "is", "my", "no", "of", "on", "or", "to", "up",
+    ]
 
     public static func sightings(
         in texts: [String], isKnownWord: (String) -> Bool, looksLikeTypo: (String) -> Bool = { _ in false }
@@ -30,10 +33,13 @@ public enum WordLearner {
 
     static func repeatedWords(in texts: [String]) -> [Sighting] {
         var counts: [String: Int] = [:]
+        var lowercase: [String: Int] = [:]
         var spellings: [String: [String: Int]] = [:]
         for text in texts where !looksLikeCode(text) {
             if Task.isCancelled { return [] }
-            for word in candidates(in: text) {
+            let found = scan(text)
+            for word in found.lowercase { lowercase[word, default: 0] += 1 }
+            for word in found.candidates {
                 let key = word.lowercased()
                 counts[key, default: 0] += 1
                 spellings[key, default: [:]][word, default: 0] += 1
@@ -45,6 +51,7 @@ public enum WordLearner {
                 guard let spelling = spellings[key]?.max(by: { ($0.value, $1.key) < ($1.value, $0.key) })?.key else {
                     return nil
                 }
+                guard hasSpecialSpelling(spelling) || lowercase[key, default: 0] <= count else { return nil }
                 return Sighting(text: spelling, count: count)
             }
             .sorted { ($1.count, $0.text) < ($0.count, $1.text) }
@@ -58,6 +65,7 @@ public enum WordLearner {
 
     static func isWorthLearning(_ word: String, isKnownWord: (String) -> Bool, looksLikeTypo: (String) -> Bool) -> Bool {
         guard Self.word(in: word) == word, isCandidate(word, atSentenceStart: false), !isKnownWord(word) else { return false }
+        if word.contains("-"), word.split(separator: "-").allSatisfy({ isKnownWord(String($0)) }) { return false }
         return hasSpecialSpelling(word) || !looksLikeTypo(word)
     }
 
@@ -83,19 +91,31 @@ public enum WordLearner {
         codeMarkers.contains { text.contains($0) }
     }
 
-    static func candidates(in text: String) -> Set<String> {
-        var found: Set<String> = []
-        var atSentenceStart = true
-        for line in text.prefix(maximumTextLength).split(whereSeparator: \.isNewline) {
-            atSentenceStart = true
+    static func candidates(in text: String) -> Set<String> { scan(text).candidates }
+
+    static func scan(_ text: String) -> (candidates: Set<String>, lowercase: Set<String>) {
+        var candidates: Set<String> = []
+        var lowercase: Set<String> = []
+        for line in wholeWords(text).split(whereSeparator: \.isNewline) {
+            var atSentenceStart = true
             for chunk in line.split(whereSeparator: \.isWhitespace) {
                 let raw = String(chunk)
-                defer { atSentenceStart = endsSentence(raw) }
-                guard let word = word(in: raw), isCandidate(word, atSentenceStart: atSentenceStart) else { continue }
-                found.insert(word)
+                defer { atSentenceStart = endsSentence(raw) || (atSentenceStart && !raw.contains(where: \.isLetter)) }
+                guard let word = word(in: raw) else { continue }
+                if isCandidate(word, atSentenceStart: atSentenceStart) {
+                    candidates.insert(word)
+                } else if !word.contains(where: \.isUppercase) {
+                    lowercase.insert(word)
+                }
             }
         }
-        return found
+        return (candidates, lowercase)
+    }
+
+    private static func wholeWords(_ text: String) -> Substring {
+        let start = text.prefix(maximumTextLength)
+        guard start.endIndex < text.endIndex, !text[start.endIndex].isWhitespace else { return start }
+        return start.lastIndex(where: \.isWhitespace).map { start[..<$0] } ?? ""
     }
 
     static func endsSentence(_ chunk: String) -> Bool {
@@ -127,7 +147,8 @@ public enum WordLearner {
             guard humps == 1 else { return false }
             let prefix = letters.prefix { $0.isLowercase }
             let rest = letters.dropFirst(prefix.count)
-            return prefix.count <= 2 || rest.allSatisfy(\.isUppercase)
+            if rest.allSatisfy(\.isUppercase) { return true }
+            return prefix.count <= 2 && !codePrefixes.contains(String(prefix))
         }
         if humps == 1 { return true }
         guard humps == 0 else { return false }

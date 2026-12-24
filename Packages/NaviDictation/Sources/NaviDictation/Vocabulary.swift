@@ -133,7 +133,8 @@ public struct Vocabulary: Codable, Equatable, Sendable {
 
     public func removing(_ id: UUID) -> Vocabulary {
         guard let term = terms.first(where: { $0.id == id }) else { return self }
-        let remembered = term.source == .learned ? Array((forgotten + [term.key]).suffix(Self.forgottenLimit)) : forgotten
+        let wouldComeBack = term.source == .learned || term.sightings > 0
+        let remembered = wouldComeBack ? Array((forgotten + [term.key]).suffix(Self.forgottenLimit)) : forgotten
         return Vocabulary(terms: terms.filter { $0.id != id }, forgotten: remembered, learnedRules: learnedRules)
     }
 

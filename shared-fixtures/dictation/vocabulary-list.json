@@ -1,0 +1,28 @@
+{
+  "forgotten" : [
+    "quillmark"
+  ],
+  "learnedRules" : 1,
+  "terms" : [
+    {
+      "id" : "6BA7B810-9DAD-11D1-80B4-00C04FD430C8",
+      "lastSeenAt" : 784000000.25,
+      "sightings" : 0,
+      "soundsLike" : [
+        "navy"
+      ],
+      "source" : "added",
+      "text" : "Navi Dev"
+    },
+    {
+      "id" : "6BA7B811-9DAD-11D1-80B4-00C04FD430C8",
+      "lastSeenAt" : 784000100,
+      "sightings" : 4,
+      "soundsLike" : [
+
+      ],
+      "source" : "learned",
+      "text" : "Cloudflare"
+    }
+  ]
+}

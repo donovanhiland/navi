@@ -22,6 +22,8 @@ public sealed class NaviApp : IDisposable
     private readonly Inbox inbox;
     private readonly Updater updater;
     private readonly Telemetry telemetry;
+    private readonly VocabularyStore vocabulary;
+    private readonly WordWatcher wordWatcher;
     private TrayIcon? tray;
     private HotKeys? hotKeys;
     private KeyboardHook? keyboardHook;
@@ -67,6 +69,8 @@ public sealed class NaviApp : IDisposable
         application.Exit += (_, _) => inbox.Flush();
         AppDomain.CurrentDomain.ProcessExit += (_, _) => inbox.Flush();
         AppDomain.CurrentDomain.UnhandledException += (_, _) => inbox.Flush();
+        vocabulary = new VocabularyStore(directory, new WindowsWordList());
+        wordWatcher = new WordWatcher(vocabulary, inbox, settings);
     }
 
     public void Start()
@@ -82,7 +86,7 @@ public sealed class NaviApp : IDisposable
         hotKeys.Pressed += (_, action) => OnHotKey(action);
         keyboardHook = new KeyboardHook(application.Dispatcher);
         keyboardHook.Pressed += (_, action) => OnHotKey(action);
-        dictation = new Dictation(inbox, () => clipboard?.Handle ?? IntPtr.Zero, () => settings.Current, on => { if (keyboardHook is not null) keyboardHook.CaptureEscape = on; });
+        dictation = new Dictation(inbox, vocabulary, () => clipboard?.Handle ?? IntPtr.Zero, () => settings.Current, on => { if (keyboardHook is not null) keyboardHook.CaptureEscape = on; });
         keyboardHook.TalkKey += (_, down) => dictation.KeyChanged(down);
         keyboardHook.Escape += (_, _) => dictation.Cancel();
         overlay = new AreaOverlay();
@@ -105,6 +109,7 @@ public sealed class NaviApp : IDisposable
         settings.Changed += OnSettingsChanged;
         updater.Start();
         telemetry.Start();
+        wordWatcher.Start();
         if (!settings.Current.AskedAboutUsage) application.Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.ApplicationIdle, AskAboutUsage);
         using (var self = System.Diagnostics.Process.GetCurrentProcess()) Timing.LogMilliseconds("launch → ready", (DateTime.Now - self.StartTime).TotalMilliseconds);
     }
@@ -130,6 +135,7 @@ public sealed class NaviApp : IDisposable
         ScreenGrabber.Reset();
         updater.Dispose();
         telemetry.Dispose();
+        wordWatcher.Dispose();
         usagePrompt?.Close();
         usageWindow?.Close();
         open?.Close();
@@ -862,7 +868,7 @@ public sealed class NaviApp : IDisposable
     {
         if (settingsWindow is null)
         {
-            var window = new SettingsWindow(settings, inbox, updater.CheckNow);
+            var window = new SettingsWindow(settings, inbox, vocabulary, updater.CheckNow);
             window.Closed += (_, _) => { if (settingsWindow == window) settingsWindow = null; };
             settingsWindow = window;
         }

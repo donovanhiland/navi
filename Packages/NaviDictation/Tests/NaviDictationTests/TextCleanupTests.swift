@@ -20,6 +20,12 @@ struct TextCleanupTests {
         #expect(TextCleanup.clean("We stopped. You know, it was late") == "We stopped. It was late.")
     }
 
+    @Test("a name that starts small keeps its first letter at the start of a sentence")
+    func mixedCaseNames() {
+        #expect(TextCleanup.clean("iPhone sales are up. macOS is next") == "iPhone sales are up. macOS is next.")
+        #expect(TextCleanup.clean("phones are up") == "Phones are up.")
+    }
+
     @Test("keeps real uses of like and you know")
     func keepsRealWords() {
         #expect(TextCleanup.clean("I like pizza a lot") == "I like pizza a lot.")

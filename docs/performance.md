@@ -388,3 +388,89 @@ windows/scripts/history-bench.ps1 -Sizes 200    # builds main and this checkout,
 `-NoBuild` runs the last builds again, `-Rounds 1` is quicker, `-Baseline <ref>` picks the old
 code. One size and one round takes about a minute on a busy PC, plus the build. It uses
 made-up items in a temp folder, never your history.
+
+### History list on Windows
+
+What `Win+V` costs: opening, filtering, and pictures. `main` at `b65b352` against the change,
+December 2026. Medians in ms, before → after, then the time saved. Bold meets the goal of
+80%; a minus sign means slower. The list shows at most 60 items at every size. Both sides ran
+without the history store change above.
+
+On a GitHub `windows-latest` runner (4 cores, no GPU, nothing else running), three rounds,
+old and new in turn:
+
+| Scenario | 200 items | 1,000 items | 5,000 items |
+|---|---:|---:|---:|
+| open the picker | 89.3 → 35.5 (60%) | 85.4 → 43.3 (49%) | 81.9 → 40.1 (51%) |
+| type a key, new rows laid out | 91.5 → 0.96 (**98%**) | 100 → 1.01 (**98%**) | 118 → 1.40 (**98%**) |
+| type a key, window idle again | 93.4 → 1.53 (**98%**) | 106 → 1.68 (**98%**) | 120 → 2.03 (**98%**) |
+| arrow key, row highlighted | 83.0 → 2.01 (**97%**) | 83.6 → 1.91 (**97%**) | 82.7 → 1.89 (**97%**) |
+| arrow key, window idle again | 84.4 → 12.1 (**85%**) | 85.0 → 12.2 (**85%**) | 84.0 → 11.9 (**85%**) |
+| change scope | 55.5 → 13.0 (76%) | 72.6 → 14.0 (**80%**) | 66.9 → 14.8 (77%) |
+| pictures in view, first time ever | 362 → 121 (66%) | 536 → 119 (77%) | 598 → 117 (**80%**) |
+| pictures in view, after a restart | 357 → 41.0 (**88%**) | 593 → 40.6 (**93%**) | 603 → 40.4 (**93%**) |
+| all listed pictures, first time ever | 362 → 457 (-26%) | 588 → 655 (-11%) | 598 → 652 (-9%) |
+| all listed pictures, after a restart | 357 → 145 (59%) | 593 → 164 (72%) | 603 → 159 (73%) |
+
+On a Ryzen 7 H 255 PC, one round, old and new in turn. **Other programs kept the CPU at 70 to
+100%**, so read these as a direction:
+
+| Scenario | 200 items | 1,000 items | 5,000 items |
+|---|---:|---:|---:|
+| open the picker | 486 → 8.4 (**98%**) | 502 → 8.1 (**98%**) | 2364 → 7.6 (**99%**) |
+| type a key, new rows laid out | 122 → 2.73 (**97%**) | 118 → 8.4 (**92%**) | 317 → 2.34 (**99%**) |
+| type a key, window idle again | 127 → 4.0 (**96%**) | 124 → 9.7 (**92%**) | 344 → 3.9 (**98%**) |
+| arrow key, row highlighted | 132 → 2.52 (**98%**) | 116 → 3.2 (**97%**) | 196 → 2.65 (**98%**) |
+| arrow key, window idle again | 135 → 12.0 (**91%**) | 121 → 16.9 (**86%**) | 198 → 12.2 (**93%**) |
+| change scope | 138 → 19.8 (**85%**) | 121 → 37.4 (68%) | 203 → 14.9 (**92%**) |
+| pictures in view, first time ever | 395 → 80.9 (79%) | 597 → 80.5 (**86%**) | 869 → 52.7 (**93%**) |
+| pictures in view, after a restart | 282 → 32.6 (**88%**) | 671 → 78.7 (**88%**) | 708 → 37.2 (**94%**) |
+| all listed pictures, first time ever | 395 → 205 (48%) | 597 → 243 (59%) | 869 → 239 (72%) |
+| all listed pictures, after a restart | 282 → 95.6 (66%) | 671 → 348 (48%) | 708 → 130 (**81%**) |
+
+Search alone, on the runner, over a mix of plain, accented, and non-Latin text (plain ASCII
+text gives the same picture):
+
+| Scenario | 200 items | 1,000 items | 5,000 items |
+|---|---:|---:|---:|
+| filter, common word | 1.12 → 0.0073 (**99%**) | 5.1 → 0.0074 (**99%**) | 26.3 → 0.0074 (**99%**) |
+| filter, rare word | 8.6 → 0.058 (**99%**) | 44.4 → 0.32 (**99%**) | 227 → 0.36 (**99%**) |
+| filter, no match | 9.1 → 0.061 (**99%**) | 47.2 → 0.34 (**99%**) | 238 → 2.21 (**99%**) |
+| filter, word with an accent | 1.70 → 0.0086 (**99%**) | 8.4 → 0.0088 (**99%**) | 43.1 → 0.0086 (**99%**) |
+| filter, phrase | 7.7 → 0.055 (**99%**) | 39.7 → 0.078 (**99%**) | 195 → 0.074 (**99%**) |
+| `Inbox.Search`, common word | 1.14 → 0.022 (**98%**) | 5.2 → 0.16 (**96%**) | 26.5 → 0.83 (**96%**) |
+| `Inbox.Search`, no match | 9.2 → 0.061 (**99%**) | 47.9 → 0.34 (**99%**) | 241 → 2.37 (**99%**) |
+| first search, nothing prepared | 9.1 → 1.23 (**86%**) | 47.2 → 8.9 (**81%**) | 239 → 48.8 (79%) |
+| no query | 0.0038 → 0.0012 (68%) | 0.016 → 0.0023 (**85%**) | 0.072 → 0.0012 (**98%**) |
+| Images scope, no query | 0.0023 → 0.0029 (-26%) | 0.0091 → 0.0043 (52%) | 0.044 → 0.0042 (**90%**) |
+
+What misses 80%:
+
+- **Opening, on the runner.** The window is already built and filled; what is left is drawing
+  it. The runner has no GPU, which is the likely reason it takes 35 to 43 ms there and about
+  8 ms on the PC.
+- **All listed pictures.** This counts rows below the fold too. The old list
+  showed nothing until every picture was decoded; the new one shows the rows in view first
+  and fills in the rest a few at a time, so the last one can land later on a small machine.
+- **Pictures in view, first time ever.** The full picture has to be decoded once. After that
+  the small copy is used.
+- **Change scope, at some sizes.** Up to nine new rows are laid out and drawn.
+- **No query.** Filters by scope alone take a few microseconds either way.
+- **First search with nothing prepared** at 5,000 items. Navi prepares the search text when it
+  is idle after launch, so this is only for a search in the first moments.
+
+How: `HistoryPicker` is one window that is built when Navi is idle and parked off screen;
+`Win+V` moves it. Rows are reused (`HistoryRow`), the ones in view first. `HistorySearch` keeps a
+folded copy of text that is not plain ASCII and compares characters, instead of asking the
+culture rules for every item; it stops at the 60th match. `HistoryThumbnails` holds at most
+48 MB and saves a small copy of each large picture as `<id>.preview.png`. Search in
+Japanese, Korean, Turkish, Arabic, Nordic, and a few other Windows languages still uses the old
+comparison where the fast one finds nothing, so it finds the same items but is not faster.
+
+```powershell
+cd windows; dotnet run -c Release --project bench/History.Bench -- --sizes 200
+```
+
+It uses made-up items in a temp folder, on a hidden desktop, never your history. To compare
+with `b65b352`, copy `bench/History.Bench` into a checkout of it, change `PickerDriver` to the
+old picker's constructor (one new window per open), and run the two in turn.

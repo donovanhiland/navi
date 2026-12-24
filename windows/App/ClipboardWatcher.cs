@@ -18,6 +18,7 @@ public sealed unsafe partial class ClipboardWatcher : IDisposable
 
     private readonly HwndSource window;
     private readonly Inbox inbox;
+    private readonly Queue<PendingImage> pending = new();
     private uint lastSequence;
 
     public ClipboardWatcher(Inbox inbox)
@@ -30,8 +31,14 @@ public sealed unsafe partial class ClipboardWatcher : IDisposable
 
     public IntPtr Handle => window.Handle;
 
+    public void Settle()
+    {
+        while (pending.TryDequeue(out var image)) Add(image);
+    }
+
     public void Dispose()
     {
+        Settle();
         RemoveClipboardFormatListener(window.Handle);
         window.RemoveHook(Hook);
         window.Dispose();
@@ -63,14 +70,14 @@ public sealed unsafe partial class ClipboardWatcher : IDisposable
         var app = SourceApp();
         string? text = null;
         byte[]? png = null;
-        (byte[] Pixels, int Width, int Height)? dib = null;
+        byte[]? dib = null;
         if (!Open()) return;
         try
         {
             if (IsClipboardFormatAvailable(HistoryFormat) && ReadDword(HistoryFormat) == 0) return;
             if (IsClipboardFormatAvailable(CfUnicodeText)) text = ReadText();
             else if (IsClipboardFormatAvailable(PngFormat)) png = ReadBytes(PngFormat);
-            else if (IsClipboardFormatAvailable(Native.CfDib) || IsClipboardFormatAvailable(CfDibV5)) dib = ReadDib();
+            else if (IsClipboardFormatAvailable(Native.CfDib) || IsClipboardFormatAvailable(CfDibV5)) dib = ReadBytes(Native.CfDib);
         }
         finally
         {
@@ -81,11 +88,36 @@ public sealed unsafe partial class ClipboardWatcher : IDisposable
             inbox.AddText(text, CaptureKind.Text, app);
             return;
         }
-        if (png is null && dib is { } image)
+        if (png is { Length: > 0 }) inbox.AddFile(png, "png", CaptureKind.Image, app);
+        if (dib is null) return;
+        var image = new PendingImage(Task.Run(() => Encode(dib)), app, DateTimeOffset.UtcNow);
+        pending.Enqueue(image);
+        image.Png.ContinueWith(_ => window.Dispatcher.BeginInvoke(AddFinished), TaskScheduler.Default);
+    }
+
+    private void AddFinished()
+    {
+        while (pending.TryPeek(out var image) && image.Png.IsCompleted) Add(pending.Dequeue());
+    }
+
+    private void Add(PendingImage image)
+    {
+        try
         {
-            fixed (byte* pixels = image.Pixels) png = PngEncoder.EncodeBgra((nint)pixels, image.Width, image.Height, image.Width * 4);
+            if (image.Png.GetAwaiter().GetResult() is { Length: > 0 } png) inbox.AddFile(png, "png", CaptureKind.Image, image.App, now: image.At);
         }
-        if (png is not null && png.Length > 0) inbox.AddFile(png, "png", CaptureKind.Image, app);
+#pragma warning disable CA1031
+        catch (Exception error)
+#pragma warning restore CA1031
+        {
+            ErrorLog.Write(error);
+        }
+    }
+
+    private static byte[]? Encode(byte[] dib)
+    {
+        if (Decode(dib) is not { } image) return null;
+        fixed (byte* pixels = image.Pixels) return PngEncoder.EncodeBgra((nint)pixels, image.Width, image.Height, image.Width * 4);
     }
 
     private static bool Open()
@@ -158,15 +190,12 @@ public sealed unsafe partial class ClipboardWatcher : IDisposable
         }
     }
 
-    private static (byte[] Pixels, int Width, int Height)? ReadDib()
+    private static (byte[] Pixels, int Width, int Height)? Decode(byte[] dib)
     {
-        var handle = GetClipboardData(Native.CfDib);
-        if (handle == IntPtr.Zero) return null;
-        var pointer = (byte*)GlobalLock(handle);
-        if (pointer == null) return null;
-        try
+        if (dib.Length < sizeof(Native.BitmapInfoHeader)) return null;
+        fixed (byte* pointer = dib)
         {
-            var size = (long)GlobalSize(handle);
+            var size = (long)dib.Length;
             var header = *(Native.BitmapInfoHeader*)pointer;
             var width = header.Width;
             var height = Math.Abs(header.Height);
@@ -195,10 +224,6 @@ public sealed unsafe partial class ClipboardWatcher : IDisposable
             }
             return (pixels, width, height);
         }
-        finally
-        {
-            GlobalUnlock(handle);
-        }
     }
 
     private static bool AllAlphaZero(byte* bits, int stride, int width, int height)
@@ -212,6 +237,8 @@ public sealed unsafe partial class ClipboardWatcher : IDisposable
         }
         return true;
     }
+
+    private sealed record PendingImage(Task<byte[]?> Png, string? App, DateTimeOffset At);
 
     [LibraryImport("user32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]

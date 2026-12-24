@@ -1,6 +1,5 @@
 using System.Buffers;
 using System.Collections.Concurrent;
-using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using Microsoft.Extensions.Logging;
@@ -178,9 +177,7 @@ public sealed partial class Inbox
     public IReadOnlyList<CaptureItem> Search(string query)
     {
         ArgumentNullException.ThrowIfNull(query);
-        var trimmed = query.Trim();
-        if (trimmed.Length == 0) return items;
-        return items.Where(x => Contains(x.Text, trimmed) || Contains(x.SourceApp, trimmed)).ToList();
+        return string.IsNullOrWhiteSpace(query) ? items : HistorySearch.Find(items, query);
     }
 
     public byte[]? FileData(Guid id)
@@ -212,9 +209,6 @@ public sealed partial class Inbox
     public string MarkupPath(Guid id) => Path.Combine(FilesDirectory, $"{HistoryJson.IdString(id)}.navi");
 
     internal static string Hash(byte[] data) => Convert.ToHexStringLower(SHA256.HashData(data));
-
-    private static bool Contains(string? text, string query) =>
-        text is not null && CultureInfo.CurrentCulture.CompareInfo.IndexOf(text, query, CompareOptions.IgnoreCase) >= 0;
 
     private static string Hash(string text)
     {

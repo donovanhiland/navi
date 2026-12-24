@@ -48,6 +48,9 @@ public sealed class NaviApp : IDisposable
     private RecordFrame? recordFrame;
     private PixelRect recordArea;
     private IntPtr recordReturnTo;
+    private static readonly TimeSpan PasteDelay = TimeSpan.FromMilliseconds(60);
+    private readonly HistoryThumbnails thumbnails;
+    private bool historyWarmupQueued;
     private HistoryPicker? picker;
     private readonly System.Runtime.CompilerServices.ConditionalWeakTable<CornerCard, string> savedFiles = [];
 
@@ -57,6 +60,7 @@ public sealed class NaviApp : IDisposable
         var directory = NaviPaths.DataDirectory(Program.IsDev);
         settings = new SettingsStore(directory);
         inbox = new Inbox(directory);
+        thumbnails = new HistoryThumbnails(inbox);
         updater = new Updater(application.Shutdown);
         telemetry = new Telemetry(settings, inbox, directory);
         application.SessionEnding += (_, _) => inbox.Flush();
@@ -88,7 +92,8 @@ public sealed class NaviApp : IDisposable
         cards = new CornerCards(new CardActions { Copy = CopyCard, Save = card => SaveCard(card, close: true), ShowInExplorer = ShowCardInExplorer, Pin = PinCard, CopyText = card => _ = CopyCardText(card), Annotate = card => _ = AnnotateCard(card), Background = card => _ = BackdropCard(card) });
         pins = new PinBoard(png => { if (hotKeys is not null) ClipboardShot.FromPng(png).Set(hotKeys.Handle); });
         application.Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.ApplicationIdle, () => cards?.Warm());
-        application.Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.ApplicationIdle, () => HistoryPicker.Prefetch(inbox));
+        application.Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.ApplicationIdle, WarmHistory);
+        inbox.Changed += (_, _) => QueueHistoryWarmup();
         ScreenGrabber.Warm();
         ThreadPool.QueueUserWorkItem(_ => MediaWriter.Warm());
         RecordSelfTest();
@@ -444,7 +449,7 @@ public sealed class NaviApp : IDisposable
             var thumb = result.Thumbnail;
             var thumbnail = System.Windows.Media.Imaging.BitmapSource.Create(thumb.Width, thumb.Height, 96, 96, System.Windows.Media.PixelFormats.Bgra32, null, thumb.Pixels, thumb.Width * 4);
             thumbnail.Freeze();
-            if (item is not null) HistoryPicker.Remember(item.Id, thumbnail);
+            if (item is not null) thumbnails.Remember(item.Id, thumbnail);
             var video = item is null ? result.Path : inbox.FilePath(item);
             cards?.Show(new CardShot(Task.FromResult(Array.Empty<byte>()), thumbnail, DateTimeOffset.Now, ScreenCapture.DisplayOf(result.Area), video, result.Duration) { InboxId = item?.Id });
         }
@@ -631,7 +636,7 @@ public sealed class NaviApp : IDisposable
             Timing.Log($"{label} → png", started);
             if (clip is not null && hotKeys is not null) ClipboardShot.AddPng(hotKeys.Handle, clip.Sequence, png);
             shot.InboxId = inbox.AddFile(png, "png", CaptureKind.Screenshot, deduplicate: false)?.Id;
-            if (shot.InboxId is { } id) HistoryPicker.Remember(id, thumbnail);
+            if (shot.InboxId is { } id) thumbnails.Remember(id, thumbnail);
             if (card is not null && label == "shot" && settings.Current.EditAfterCapture) _ = AnnotateCard(card);
             Timing.Log($"{label} → saved", started);
         }
@@ -648,44 +653,79 @@ public sealed class NaviApp : IDisposable
         }
     }
 
+    private void QueueHistoryWarmup()
+    {
+        if (historyWarmupQueued) return;
+        historyWarmupQueued = true;
+        application.Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.ApplicationIdle, () =>
+        {
+            historyWarmupQueued = false;
+            WarmHistory();
+        });
+    }
+
+    private void WarmHistory()
+    {
+        var items = inbox.Items;
+        ThreadPool.QueueUserWorkItem(_ => HistorySearch.Warm(items));
+        thumbnails.Prefetch(items);
+        if (picker is not null) return;
+        picker = new HistoryPicker(inbox, thumbnails, (item, target) => _ = PasteItem(item, target));
+        picker.Park();
+    }
+
     private void ToggleHistory()
     {
-        if (picker is not null)
+        if (picker is { IsOpen: true })
         {
-            picker.Close();
+            picker.Cancel();
             return;
         }
         var started = PressedAt();
         var target = Native.ForegroundWindow();
-        var next = new HistoryPicker(inbox, Forms.Cursor.Position, target, item => PasteItem(item, target));
-        next.Closed += (_, _) => { if (picker == next) picker = null; };
-        next.ContentRendered += (_, _) => Timing.Log("history → shown", started);
-        picker = next;
-        next.Show();
+        clipboard?.Settle();
+        picker ??= new HistoryPicker(inbox, thumbnails, (item, to) => _ = PasteItem(item, to));
+        picker.Open(Forms.Cursor.Position, target);
+        application.Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Loaded, () => Timing.Log("history → shown", started));
     }
 
-    private void PasteItem(CaptureItem item, IntPtr target)
+    private async Task PasteItem(CaptureItem item, IntPtr target)
     {
         if (clipboard is null) return;
-        if (item.Text is not null)
+        try
         {
-            ClipboardShot.SetText(clipboard.Handle, item.Kind == CaptureKind.Dictation ? PasteText.For(target, item.Text) : item.Text);
-        }
-        else
-        {
-            var data = inbox.FileData(item.Id);
-            if (data is null) return;
-            ClipboardShot.FromPng(data).Set(clipboard.Handle);
-        }
-        inbox.Touch(item.Id);
-        if (target != IntPtr.Zero) Native.BringToFront(target);
-        var timer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(60) };
-        timer.Tick += (_, _) =>
-        {
-            timer.Stop();
+            long focused;
+            if (item.Text is not null)
+            {
+                ClipboardShot.SetText(clipboard.Handle, item.Kind == CaptureKind.Dictation ? PasteText.For(target, item.Text) : item.Text);
+                inbox.Touch(item.Id);
+                focused = FocusForPaste(target);
+            }
+            else
+            {
+                var data = inbox.FileData(item.Id);
+                if (data is null) return;
+                focused = FocusForPaste(target);
+                var shot = await Task.Run(() => ClipboardShot.FromPng(data)).ConfigureAwait(true);
+                shot.Set(clipboard.Handle);
+                inbox.Touch(item.Id);
+            }
+            var rest = PasteDelay - System.Diagnostics.Stopwatch.GetElapsedTime(focused);
+            if (rest > TimeSpan.Zero) await Task.Delay(rest).ConfigureAwait(true);
             Native.SendPaste();
-        };
-        timer.Start();
+        }
+#pragma warning disable CA1031
+        catch (Exception error)
+#pragma warning restore CA1031
+        {
+            ErrorLog.Write(error);
+        }
+    }
+
+    private static long FocusForPaste(IntPtr target)
+    {
+        if (target != IntPtr.Zero) Native.BringToFront(target);
+        return Timing.Now;
     }
 
     private async Task AnnotateCard(CornerCard card)
@@ -722,7 +762,7 @@ public sealed class NaviApp : IDisposable
         if (shot.InboxId is { } id)
         {
             inbox.UpdateFile(id, png);
-            HistoryPicker.Remember(id, thumbnail);
+            thumbnails.Remember(id, thumbnail);
         }
         if (settings.Current.CopyToClipboard && hotKeys is not null) ClipboardShot.FromPng(png).Set(hotKeys.Handle);
     }

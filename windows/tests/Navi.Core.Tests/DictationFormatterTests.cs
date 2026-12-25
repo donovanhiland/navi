@@ -5,8 +5,8 @@ namespace Navi.Core.Tests;
 
 public sealed class DictationFormatterTests
 {
-    private static readonly JsonElement Fixture = JsonDocument.Parse(
-        File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "shared-fixtures", "dictation", "formatting.json"))).RootElement;
+    private static readonly JsonElement Fixture = JsonElement.Parse(
+        File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "shared-fixtures", "dictation", "formatting.json")));
 
     private static readonly DictationFormatting WordsForNumbers = new() { Numbers = false };
 

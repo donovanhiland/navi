@@ -666,6 +666,27 @@ them up and is the one status to require. `CONTRIBUTING.md` and
 `.github/pull_request_template.md` say what a PR needs (one problem, Problem /
 Change / Verification, screenshots for UI).
 
+### Merge when green
+
+Agents work on a branch, open a PR, and squash-merge it themselves once `Check` and
+`PR title` pass on its newest commit. Never push to `main`. A merge does not publish by
+itself, but the next nightly release sends it to everyone, so merge only what is ready.
+
+- Ask Donovan before you merge a change to:
+  - `.github/`, the release, signing, and update scripts and keys, or entitlements;
+  - what decides if a check passes: `scripts/ci-*.sh`, `scripts/comments.swift`,
+    `scripts/pr-title-check.sh`, `scripts/tests/`, lint and SDK settings;
+  - sign-in or access, the usage server's database (`telemetry/schema.sql`), or how saved
+    history is stored or deleted;
+  - this section.
+- UI changes still need Donovan's check first (see Rules). New features and changed defaults
+  still need a yes first (`CONTRIBUTING.md`).
+- Never delete, skip, or loosen a test or a check to get green, and never merge past a red or
+  missing check, even when GitHub lets you.
+- "The job was not acquired by Runner" means GitHub had no Mac free and the job never ran. Rerun
+  the failed jobs (`gh run rerun <run-id> --failed`). It is not a pass.
+- If `main` goes red after your merge, find the cause and open a fix PR.
+
 ### Commits and PR titles
 
 The repo allows only squash merges. The PR title becomes the one commit on

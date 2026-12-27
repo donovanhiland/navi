@@ -215,9 +215,7 @@ public sealed class SettingsWindow : Window
             Toggle("Write Numbers as Digits", "Twenty five dollars becomes $25; one idea stays one", s.WriteNumbersAsDigits, x => x with { WriteNumbersAsDigits = !x.WriteNumbersAsDigits }),
             Toggle("Format Spoken Lists", "First, second or bullet make list lines; new line breaks", s.FormatSpokenLists, x => x with { FormatSpokenLists = !x.FormatSpokenLists }),
             Toggle("Spoken Punctuation", "Comma, period, question mark, and dot com become marks", s.SpokenPunctuation, x => x with { SpokenPunctuation = !x.SpokenPunctuation }),
-            Toggle("Keep Microphone Ready", "Faster start; the microphone stays on", s.KeepMicrophoneReady, x => x with { KeepMicrophoneReady = !x.KeepMicrophoneReady }),
-            Toggle("Learn Words from Clipboard", "Names and terms you copy get spelled right", s.LearnWordsFromClipboard, x => x with { LearnWordsFromClipboard = !x.LearnWordsFromClipboard }),
-            Toggle("Better Cleanup", "1 GB download", s.BetterCleanup, x => x with { BetterCleanup = !x.BetterCleanup }));
+            Toggle("Learn Words from Clipboard", "Names and terms you copy get spelled right", s.LearnWordsFromClipboard, x => x with { LearnWordsFromClipboard = !x.LearnWordsFromClipboard }));
     }
 
     private void HistoryPage()

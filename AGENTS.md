@@ -840,7 +840,8 @@ on a Windows 11 PC with 4K and portrait 150% displays:
   ("Groceries: Eggs, Milk"), so a line break never runs a command or cuts the text;
   the history keeps the lines. `Dictation` also puts the old clipboard back (`ClipboardSnapshot`). Tap to lock, Esc
   cancels, silence is skipped. Not built: live words, sentence passes while talking,
-  model cleanup, the AltGr check, and Paste Last Dictation.
+  model cleanup, a microphone kept ready, the AltGr check, and Paste Last Dictation.
+  Settings leaves out Better Cleanup and Keep Microphone Ready until they work.
 - **Vocabulary (W5):** the Mac's list, file format, Settings page, and learning rules
   (`VocabularyStore`, `VocabularyPage`; `WordWatcher` reads the history 5 s after it
   changes, off the UI thread, only while Talk to Type is on). `VocabularyCorrector` fixes the

@@ -662,7 +662,10 @@ Pull requests: `.github/workflows/ci.yml` runs on each PR and push to `main`:
 every package's tests, an unsigned Debug build, a release dry run, and the
 release script tests (`scripts/tests/run.sh`: release plan, notes HTML, and the
 signature checker against Sparkle's `sign_update`; `shellcheck`). `Check` sums
-them up and is the one status to require. `CONTRIBUTING.md` and
+them up and is the one status to require. On a PR that touches only `windows/`,
+`telemetry/`, `docs/`, or the root Markdown files, the three Mac jobs are skipped and
+`Check` still passes; `scripts/ci-needs-mac.sh` holds the list, and any path not on it runs
+the Mac jobs. Pushes to `main` always run everything. `CONTRIBUTING.md` and
 `.github/pull_request_template.md` say what a PR needs (one problem, Problem /
 Change / Verification, screenshots for UI).
 

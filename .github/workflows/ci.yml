@@ -1,5 +1,7 @@
 # Checks every pull request and every push to main. Make "Check" the one required status check:
-# it fails when any job above it failed or was cancelled, so a skipped job cannot pass by accident.
+# it fails when any job above it failed or was cancelled. A skipped job passes only when it is a Mac
+# job and "changes" found that the pull request touches nothing a Mac builds or tests. Pushes to main
+# always run everything.
 name: CI
 
 on:
@@ -16,8 +18,32 @@ permissions:
   contents: read
 
 jobs:
+  changes:
+    name: Find what changed
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      mac: ${{ steps.paths.outputs.mac }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+      - name: Does this need a Mac?
+        id: paths
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          if [ "$EVENT" = pull_request ]; then
+            git diff --name-only --no-renames HEAD^1 HEAD > "$RUNNER_TEMP/paths"
+            scripts/ci-needs-mac.sh < "$RUNNER_TEMP/paths"
+          else
+            echo "mac=true" >> "$GITHUB_OUTPUT"
+          fi
+
   test:
     name: Test packages
+    needs: changes
+    if: needs.changes.outputs.mac == 'true'
     runs-on: macos-26
     timeout-minutes: 30
     steps:
@@ -37,6 +63,8 @@ jobs:
 
   build:
     name: Build app
+    needs: changes
+    if: needs.changes.outputs.mac == 'true'
     runs-on: macos-26
     timeout-minutes: 30
     steps:
@@ -50,6 +78,8 @@ jobs:
 
   release-dry-run:
     name: Release dry run
+    needs: changes
+    if: needs.changes.outputs.mac == 'true'
     runs-on: macos-26
     timeout-minutes: 45
     steps:
@@ -84,7 +114,7 @@ jobs:
           fetch-depth: 0
       - name: Lint and test
         run: |
-          shellcheck -x -P SCRIPTDIR scripts/release-plan.sh scripts/windows-publish.sh scripts/release-notes-html.sh scripts/pr-title-check.sh scripts/ci-swift-test.sh scripts/tests/*.sh
+          shellcheck -x -P SCRIPTDIR scripts/release-plan.sh scripts/windows-publish.sh scripts/release-notes-html.sh scripts/pr-title-check.sh scripts/ci-swift-test.sh scripts/ci-needs-mac.sh scripts/ci-check-results.sh scripts/tests/*.sh
           scripts/tests/run.sh
           scripts/release-plan.sh
 
@@ -104,14 +134,18 @@ jobs:
   check:
     name: Check
     if: always()
-    needs: [test, build, release-dry-run, script-tests, telemetry]
+    needs: [changes, test, build, release-dry-run, script-tests, telemetry]
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: All jobs passed
         env:
-          RESULTS: ${{ join(needs.*.result, ' ') }}
+          MAC: ${{ needs.changes.outputs.mac }}
         run: |
-          echo "Results: $RESULTS"
-          for result in $RESULTS; do
-            [ "$result" = success ] || { echo "A job did not pass."; exit 1; }
-          done
+          scripts/ci-check-results.sh \
+            "changes=${{ needs.changes.result }}" \
+            "test=${{ needs.test.result }}" \
+            "build=${{ needs.build.result }}" \
+            "release-dry-run=${{ needs.release-dry-run.result }}" \
+            "script-tests=${{ needs.script-tests.result }}" \
+            "telemetry=${{ needs.telemetry.result }}"

@@ -306,6 +306,7 @@ public sealed class MarkupEditor : Window
     private Color color = Presets[0];
     private double size = Markup.StrokeSizes[1];
     private MarkPoint? pressed;
+    private Rect? cropAtPress;
     private (Mark Mark, MarkPoint From, Mark Original, bool Moved, int Handle)? moving;
     private TextBox? editing;
     private MarkPoint editingAt;
@@ -498,6 +499,7 @@ public sealed class MarkupEditor : Window
             return;
         }
         pressed = at;
+        cropAtPress = canvas.CropBox;
         canvas.CaptureMouse();
         canvas.Live = new Mark { Kind = tool, Start = at, End = at, Color = color, Width = size * scale, Points = [at] };
         canvas.InvalidateVisual();
@@ -560,7 +562,7 @@ public sealed class MarkupEditor : Window
         if (live.Kind == MarkupTool.Crop)
         {
             var crop = canvas.CropBox;
-            canvas.CropBox = undo.Count > 0 ? undo.Peek().Crop : null;
+            canvas.CropBox = cropAtPress;
             if (!tiny)
             {
                 Remember();

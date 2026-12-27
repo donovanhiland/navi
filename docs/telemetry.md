@@ -60,3 +60,4 @@ The first launch asks. Settings, About has "Share Usage". Turning it off stops s
   and unknown event names are left out.
 
 `shared-fixtures/telemetry/report.json` is a report both apps' tests and the Worker's tests read.
+

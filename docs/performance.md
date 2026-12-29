@@ -123,8 +123,8 @@ Apple M4 Pro, macOS 26.5.2, December 2026. Each clip is a lossless 3024 × 1964 
 The median over the six screen clips is 3.4×. Text is the RGB signal-to-noise ratio of a 1000 × 600 text crop.
 
 - **VMAF does not reach 100 here.** A lossless 4:2:0 copy scores 97.95 on the terminal clip and 98.41 on the web clip, and a still picture scores 97.4 against itself.
-- **Where the wall is.** On fast code scrolling, x264 and x265 made files of 12.0 and 16.4 MB at a slightly higher quality. SVT-AV1 with its screen tools made 3.1 MB, 3.8× smaller than before. Macs have no AV1 encoder and older iPhones cannot play it.
-- **What was tried and dropped.** Hardware HEVC below 4K: the same size as H.264 or larger at the same quality on screen content. Frame reordering: 23 to 43% larger. An offline second pass: 0 to 5% smaller. A key frame every 2 s: up to 3× larger on a still page.
+- **Smaller is possible with other formats.** Five clips (no 5K), every frame scored, against "before". Hardware HEVC with a moving quantizer of 27 is 6.2× smaller at the median, with sharper text and better worst frames, but a lower VMAF mean on window dragging (95.96) and the web page (97.06). SVT-AV1 run on the finished file (preset 8, CRF 40, screen tools) is 15.9× smaller, with sharper text but a VMAF mean 0.5 to 2.5 lower. Navi uses H.264 because it plays everywhere: Macs before M3 and iPhones before 15 Pro have no AV1 decoder, and HEVC needs hardware or an extension on Windows.
+- **What was tried and dropped.** Frame reordering: 23 to 43% larger. An offline second pass: 0 to 5% smaller. A key frame every 2 s: up to 3× larger on a still page.
 - **The cost.** An exact seek takes up to about 0.6 s at 60 fps (it was under 0.11 s), because key frames are 10 s apart.
 - **Real time.** A 10-minute 3024 × 1964 recording at 60 fps with sound kept all 36,000 frames. Picture and sound both end at 600.0 s. It used 9% of one core and 177 MB more memory, and the file closed in 76 ms after the stop.
 

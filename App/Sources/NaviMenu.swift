@@ -40,6 +40,15 @@ final class NaviMenu: NSObject, NSMenuDelegate {
                 app.dictation.pasteLastDictation()
             })
         }
+        if app.dictation.savesTraces {
+            if let id = app.dictation.lastTraceToFlag {
+                menu.addItem(item("Flag Last Dictation") { [app] in app.flagDictation(id: id) })
+            } else {
+                let unavailable = NSMenuItem(title: "Flag Last Dictation", action: nil, keyEquivalent: "")
+                unavailable.isEnabled = false
+                menu.addItem(unavailable)
+            }
+        }
         menu.addItem(.separator())
         menu.addItem(shortcutItem("Open History", app.historyShortcut) { [app] in app.clipboard.togglePanel() })
         if capture.hasCards {

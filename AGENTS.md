@@ -241,6 +241,11 @@ Desktop Icons). Not checked yet: the `⌥⇧⌘N` menu and a second display.
 Not built: swipe to close a card, the Screen Studio-style
 video editor.
 
+- **Dictation traces** are off by default on macOS. When enabled, Navi keeps
+  a rolling local record of audio and transcript stages, including vocabulary
+  and source app identity. Flag a case from the Navi menu or History. Navi Dev
+  has its own trace folder. [Trace and audit contract](docs/dictation-eval.md).
+
 ## Decisions
 
 - **One app, one menu bar icon** on the Mac. This gives one set of macOS
@@ -571,6 +576,7 @@ Xnapper's backgrounds, and macshot's auto-redact.
 | `docs/capture-plan.html` | Prototype, feature map, and plan |
 | `docs/upstream-hex.md` | Hex as the upstream for talk to type: feature map, sync steps |
 | `Packages/NaviDictation/Bench` | Dictation benchmark cases and saved results |
+| `tools/dictation-audit/` | Standalone Python 3 trace validator and auditor. Validation is local by default |
 | `Packages/NaviPad` | iPhone keyboard and app link: pad state, App Group store, Darwin signals, cleanup diff |
 | `iOS/project.yml` | XcodeGen spec for the iPhone app (`NaviPhone`) and the keyboard (`NaviKeyboard`) |
 | `docs/performance.md` | Speed goal and numbers for every area; capture, recording, and history benchmarks |

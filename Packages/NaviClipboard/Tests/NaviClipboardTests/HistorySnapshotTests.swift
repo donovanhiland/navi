@@ -47,7 +47,7 @@ final class HistorySnapshotTests {
 
     private func render(_ model: ClipboardModel, name: String) async throws {
         for item in model.results where item.fileName != nil { _ = await model.thumbnail(for: item) }
-        let root = ClipboardListView(model: model, onChoose: { _ in }, onQuit: {})
+        let root = ClipboardListView(model: model, onChoose: { _ in }, dictationAction: { _ in nil }, onQuit: {})
             .background(Color(nsColor: .windowBackgroundColor))
         let view = NSHostingView(rootView: root)
         view.appearance = NSAppearance(named: .darkAqua)

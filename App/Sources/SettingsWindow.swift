@@ -37,6 +37,7 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
 
     func show(page: SettingsPage? = nil) {
         if let page { model.page = page }
+        if model.page == .talkToType { model.refreshTraceDirectory() }
         if page == .usage { model.showsUsage = true }
         model.color = colorToggles()
         model.colorChoices = colorChoices()
@@ -95,7 +96,14 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
         model.talkToType = talkToTypeToggles()
         model.talkToTypeOptions = talkToTypeOptions()
         model.talkToTypeChoices = talkToTypeChoices()
-        model.vocabulary = app.dictation.vocabulary
+        let dictation = app.dictation
+        model.vocabulary = dictation.vocabulary
+        model.refreshTraceDirectory = { dictation.refreshTraceDirectory() }
+        model.hasTraceDirectory = { dictation.hasTraceDirectory }
+        model.traceProblem = { dictation.traceProblem }
+        model.isClearingTraces = { dictation.isClearingTraces }
+        model.revealTraces = { dictation.revealTraces() }
+        model.clearTraces = { dictation.clearTraces() }
         model.permissions = permissions()
         model.saveFolder = { settings.saveFolder }
         model.followsSystemSaveFolder = { settings.saveFolderOverride == nil }
@@ -260,6 +268,11 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
                 detail: "Comma, period, question mark, and dot com become marks",
                 get: { dictation.writesSpokenPunctuation }, set: { dictation.writesSpokenPunctuation = $0 },
                 isShown: isOn
+            ),
+            .init(
+                id: "saveTraces", title: "Save Dictation Traces",
+                detail: "Keeps speech audio, transcript and cleanup steps, the front app’s name and identifier, and vocabulary including learned words in files on this Mac. Anyone with access to your account can read them.",
+                get: { dictation.savesTraces }, set: { dictation.savesTraces = $0 }, isShown: isOn
             ),
         ]
     }

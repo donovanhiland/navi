@@ -1,6 +1,24 @@
 import AppKit
 import NaviCore
 
+public struct HistoryDictationAction {
+    public let isFlagged: Bool
+    let perform: @MainActor () -> Void
+
+    public init(isFlagged: Bool, perform: @escaping @MainActor () -> Void) {
+        self.isFlagged = isFlagged
+        self.perform = perform
+    }
+
+    @MainActor
+    static func resolve(
+        _ item: CaptureItem, lookup: (UUID) -> HistoryDictationAction?
+    ) -> HistoryDictationAction? {
+        guard item.kind == .dictation else { return nil }
+        return lookup(item.id)
+    }
+}
+
 @MainActor
 public final class ClipboardFeature {
     private let inbox: Inbox
@@ -11,9 +29,11 @@ public final class ClipboardFeature {
             self?.paste(item)
         }
         panel.onAnnotate = { [weak self] item in self?.onAnnotate?(item) }
+        panel.dictationAction = { [weak self] id in self?.dictationAction?(id) }
         return panel
     }()
 
+    public var dictationAction: ((UUID) -> HistoryDictationAction?)?
     public var onAnnotate: ((CaptureItem) -> Void)?
 
     public init(inbox: Inbox) {

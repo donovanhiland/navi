@@ -4,6 +4,7 @@ import SwiftUI
 struct ClipboardListView: View {
     @Bindable var model: ClipboardModel
     let onChoose: (CaptureItem) -> Void
+    let dictationAction: (UUID) -> HistoryDictationAction?
     let onQuit: () -> Void
     @FocusState private var searchFocused: Bool
 
@@ -89,6 +90,11 @@ struct ClipboardListView: View {
                             .contentShape(Rectangle())
                             .onHover { inside in if inside { model.hover(index) } }
                             .onTapGesture { onChoose(item) }
+                            .contextMenu {
+                                if let action = HistoryDictationAction.resolve(item, lookup: dictationAction) {
+                                    Button(action.isFlagged ? "Unflag" : "Flag Dictation", action: action.perform)
+                                }
+                            }
                         }
                     }
                     .padding(Metrics.listPadding)

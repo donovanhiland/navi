@@ -16,17 +16,28 @@ final class LiveDictation: Sendable {
         var lastSound: Double = 0
         var finished: [String] = []
         var cut = 0
-        var rest: (sentences: [String], end: Double)?
+        var rest: (sentences: [String], end: Double, passID: Int?, prefixCount: Int)?
+        var selected: [TraceSentence] = []
     }
 
     private let state = OSAllocatedUnfairLock(initialState: State())
     private let reel = SampleReel()
     private let cleaner: SentenceCleaner
     private let onPartial: PartialHandler?
+    private let trace: DictationTraceRecorder?
+    typealias Recognition = @Sendable (
+        [Float], (@Sendable (TraceRecognition) -> Void)?
+    ) async throws -> (text: String, tokens: [Sentences.Token])
+    private let recognize: Recognition?
 
-    init(onPartial: PartialHandler? = nil, formatting: DictationFormatting = .all) {
-        cleaner = SentenceCleaner(cleaner: TextCleaner(formatting: formatting))
+    init(
+        onPartial: PartialHandler? = nil, formatting: DictationFormatting = .all,
+        trace: DictationTraceRecorder? = nil, recognize: Recognition? = nil
+    ) {
+        cleaner = SentenceCleaner(cleaner: TextCleaner(formatting: formatting), timed: trace != nil)
         self.onPartial = onPartial
+        self.trace = trace
+        self.recognize = recognize
     }
 
     func transcribe(audio: AsyncStream<AudioChunk>) async throws -> String {
@@ -41,6 +52,7 @@ final class LiveDictation: Sendable {
         }
         defer { preview?.cancel() }
         for await chunk in audio {
+            trace?.append(chunk)
             let buffer = chunk.buffer
             let loud = Microphone.loudness(of: buffer) >= Microphone.soundLevel
             state.withLockUnchecked {
@@ -58,20 +70,51 @@ final class LiveDictation: Sendable {
         let snapshot = state.withLockUnchecked { $0 }
         var sentences = snapshot.finished
         var reused = false
+        var reusedPassID: Int?
+        var selected = snapshot.selected
         if let rest = snapshot.rest, snapshot.lastSound <= rest.end {
             sentences += rest.sentences
             reused = true
+            if let id = rest.passID {
+                reusedPassID = id
+                selected += rest.sentences.indices.map {
+                    TraceSentence(passID: id, index: rest.prefixCount + $0, selection: .reused)
+                }
+            }
         } else {
             let samples = try reel.samples(of: snapshot.buffers)
             guard samples.count > 1600 else { return "" }
             if samples.count - snapshot.cut > 1600 {
                 let tail = Array(samples[min(snapshot.cut, samples.count)...])
-                let text = try await ParakeetModel.shared.transcribe(tail)
-                sentences += Sentences.split(ParakeetEngine.repairingSeams(text, samples: tail.count))
+                let start = ContinuousClock.now
+                let id = trace?.beginPass()
+                let range = snapshot.cut..<samples.count
+                do {
+                    let sink = trace?.sink(for: id)
+                    let text: String
+                    if let recognize { text = try await recognize(tail, sink).text }
+                    else { text = try await ParakeetModel.shared.transcribe(tail, record: sink) }
+                    let repaired = Sentences.split(ParakeetEngine.repairingSeams(text, samples: tail.count))
+                    sentences += repaired
+                    if let id {
+                        trace?.finishPass(id, trigger: .tail, range: range, started: start, status: .applied, repaired: repaired)
+                        selected += repaired.indices.map { TraceSentence(passID: id, index: $0, selection: .tail) }
+                    }
+                } catch {
+                    if let id { trace?.finishPass(id, trigger: .tail, range: range, started: start, status: .failed) }
+                    throw error
+                }
             }
         }
         let heard = ContinuousClock.now
-        let text = await cleaner.clean(sentences)
+        let text: String
+        if let trace {
+            let (decisions, joined, formatted) = await cleaner.decisions(for: sentences)
+            trace.select(selected, decisions: decisions, joined: joined, reused: reusedPassID)
+            text = formatted
+        } else {
+            text = await cleaner.clean(sentences)
+        }
         let message = "Live: \(snapshot.finished.count) of \(sentences.count) sentences done before the release\(reused ? ", last pass reused" : ""); speech \((heard - released).milliseconds) ms, cleanup \((ContinuousClock.now - heard).milliseconds) ms"
         Self.logger.info("\(message, privacy: .public)")
         return text
@@ -102,7 +145,21 @@ final class LiveDictation: Sendable {
         let start = ContinuousClock.now
         let samples = try reel.samples(of: buffers)
         guard samples.count - cut > 1600 else { return }
-        let (text, tokens) = try await ParakeetModel.shared.transcribeWithTimes(Array(samples[cut...]))
+        let id = trace?.beginPass()
+        let trigger: DictationTrace.Trigger = endsQuiet ? .quiet : .timer
+        let result: (text: String, tokens: [Sentences.Token])
+        do {
+            let tail = Array(samples[cut...])
+            let sink = trace?.sink(for: id)
+            if let recognize { result = try await recognize(tail, sink) }
+            else { result = try await ParakeetModel.shared.transcribeWithTimes(tail, record: sink) }
+        } catch {
+            if let id {
+                trace?.finishPass(id, trigger: trigger, range: cut..<samples.count, started: start, status: .failed)
+            }
+            throw error
+        }
+        let (text, tokens) = result
         let repair = { ParakeetEngine.repairingSeams($0, samples: samples.count - cut) }
         let all = Sentences.split(text).map(repair)
         let done = Self.finishedSentences(in: samples, after: cut, text: text, tokens: tokens)
@@ -113,9 +170,20 @@ final class LiveDictation: Sendable {
             if let done {
                 state.finished += done.sentences
                 state.cut = done.cut
+                if let id {
+                    state.selected += done.sentences.indices.map {
+                        TraceSentence(passID: id, index: $0, selection: .committed)
+                    }
+                }
             }
-            state.rest = (rest, seconds)
+            state.rest = (rest, seconds, id, done?.sentences.count ?? 0)
             return true
+        }
+        if let id {
+            trace?.finishPass(
+                id, trigger: trigger, range: cut..<samples.count, started: start, status: applied ? .applied : .stale,
+                cut: applied ? done?.cut : nil, committed: applied ? done?.sentences.count ?? 0 : 0, repaired: all
+            )
         }
         Self.logger.debug(
             "Pass at \(seconds, format: .fixed(precision: 1)) s\(endsQuiet ? " (quiet)" : ""), \((ContinuousClock.now - start).milliseconds) ms: \(all.count) sentences, \(done?.sentences.count ?? 0) done"
@@ -147,25 +215,34 @@ extension LiveDictation {
 
 actor SentenceCleaner {
     private let cleaner: TextCleaner
-    private var results: [String: Task<String, Never>] = [:]
+    private let timed: Bool
+    private let model: TextCleaner.CleanupModel?
+    private var results: [String: Task<SentenceDecision, Never>] = [:]
 
-    init(cleaner: TextCleaner = TextCleaner()) {
+    init(cleaner: TextCleaner = TextCleaner(), timed: Bool = false, model: TextCleaner.CleanupModel? = nil) {
         self.cleaner = cleaner
+        self.timed = timed
+        self.model = model
     }
 
     func prepare(_ sentence: String) {
         guard results[sentence] == nil else { return }
-        let cleaner = cleaner
-        results[sentence] = Task { await cleaner.cleanSentence(sentence) }
+        let (cleaner, timed, model) = (cleaner, timed, model)
+        results[sentence] = Task { await cleaner.decide(sentence, timed: timed, model: model) }
     }
 
     func clean(_ sentences: [String]) async -> String {
+        await decisions(for: sentences).formatted
+    }
+
+    func decisions(for sentences: [String]) async -> ([SentenceDecision], joined: String, formatted: String) {
         for sentence in sentences { prepare(sentence) }
-        var cleaned: [String] = []
+        var cleaned: [SentenceDecision] = []
         for sentence in sentences {
             guard let task = results[sentence] else { continue }
             cleaned.append(await task.value)
         }
-        return DictationFormatter.format(Sentences.join(cleaned), with: cleaner.formatting)
+        let joined = Sentences.join(cleaned.map(\.output))
+        return (cleaned, joined, DictationFormatter.format(joined, with: cleaner.formatting))
     }
 }

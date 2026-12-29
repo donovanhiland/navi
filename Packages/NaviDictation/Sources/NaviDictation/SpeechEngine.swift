@@ -4,14 +4,22 @@ import os
 @preconcurrency import Speech
 
 protocol SpeechEngine: Sendable {
-    func transcribe(audio: AsyncStream<AudioChunk>, onPartial: PartialHandler?) async throws -> String
+    var traceLocale: String? { get }
+    func transcribe(audio: AsyncStream<AudioChunk>, onPartial: PartialHandler?, observeAudio: AudioObserver?) async throws -> String
+}
+
+struct AudioObserver: Sendable {
+    let append: @Sendable (AudioChunk) -> Void
+    let finish: @Sendable () -> Void
 }
 
 typealias PartialHandler = @Sendable (String) -> Void
 
 extension SpeechEngine {
-    func transcribe(audio: AsyncStream<AudioChunk>) async throws -> String {
-        try await transcribe(audio: audio, onPartial: nil)
+    var traceLocale: String? { nil }
+
+    func transcribe(audio: AsyncStream<AudioChunk>, onPartial: PartialHandler? = nil) async throws -> String {
+        try await transcribe(audio: audio, onPartial: onPartial, observeAudio: nil)
     }
 }
 
@@ -39,6 +47,7 @@ enum SpeechEngines {
 @available(macOS 26.0, *)
 struct AnalyzerEngine: SpeechEngine {
     let locale: Locale
+    var traceLocale: String? { locale.identifier }
 
     private static let logger = Logger(subsystem: "com.donovanhiland.navi", category: "AnalyzerEngine")
     private static let download = OSAllocatedUnfairLock(initialState: false)
@@ -78,7 +87,8 @@ struct AnalyzerEngine: SpeechEngine {
         }
     }
 
-    func transcribe(audio: AsyncStream<AudioChunk>, onPartial: PartialHandler?) async throws -> String {
+    func transcribe(audio: AsyncStream<AudioChunk>, onPartial: PartialHandler?, observeAudio: AudioObserver?) async throws -> String {
+        defer { observeAudio?.finish() }
         let transcriber = SpeechTranscriber(
             locale: locale,
             transcriptionOptions: [],
@@ -107,6 +117,7 @@ struct AnalyzerEngine: SpeechEngine {
             try await analyzer.start(inputSequence: inputs)
             var converter = AudioFormatConverter(target: targetFormat)
             for await chunk in audio {
+                observeAudio?.append(chunk)
                 if let converted = converter.convert(chunk.buffer) {
                     inputContinuation.yield(AnalyzerInput(buffer: converted))
                 }
@@ -167,11 +178,15 @@ struct AudioFormatConverter {
 
 struct RecognizerEngine: SpeechEngine {
     let locale: Locale
+    var traceLocale: String? { locale.identifier }
 
-    func transcribe(audio: AsyncStream<AudioChunk>, onPartial: PartialHandler?) async throws -> String {
+    func transcribe(audio: AsyncStream<AudioChunk>, onPartial: PartialHandler?, observeAudio: AudioObserver?) async throws -> String {
         guard let recognizer = SFSpeechRecognizer(locale: locale),
               recognizer.isAvailable, recognizer.supportsOnDeviceRecognition
-        else { throw DictationError.speechUnavailable }
+        else {
+            observeAudio?.finish()
+            throw DictationError.speechUnavailable
+        }
 
         let request = SFSpeechAudioBufferRecognitionRequest()
         request.requiresOnDeviceRecognition = true
@@ -183,7 +198,11 @@ struct RecognizerEngine: SpeechEngine {
             try await withCheckedThrowingContinuation { continuation in
                 job.begin(recognizer: recognizer, continuation: continuation)
                 Task.detached {
-                    for await chunk in audio { job.append(chunk) }
+                    defer { observeAudio?.finish() }
+                    for await chunk in audio {
+                        observeAudio?.append(chunk)
+                        job.append(chunk)
+                    }
                     job.endAudio()
                 }
             }

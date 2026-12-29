@@ -2,6 +2,18 @@ import Foundation
 import FoundationModels
 import os
 
+struct SentenceDecision: Sendable {
+    let input: String
+    let rules: String
+    let candidate: String?
+    let outcome: DictationTrace.ModelDecision
+    let unsaidWords: [String]
+    let output: String
+    let durationMs: Double?
+    let needsModel: Bool
+    let modelReady: Bool?
+}
+
 struct TextCleaner: Sendable {
     var modelTimeout: Duration = .seconds(2)
     var formatting: DictationFormatting = .all
@@ -9,38 +21,92 @@ struct TextCleaner: Sendable {
     private static let logger = Logger(subsystem: "com.donovanhiland.navi", category: "TextCleaner")
 
     func clean(_ raw: String) async -> String {
+        await clean(raw, record: nil)
+    }
+
+    func clean(
+        _ raw: String, record: (@Sendable ([String], [SentenceDecision], String) -> Void)?
+    ) async -> String {
         let sentences = Sentences.split(raw.replacingOccurrences(of: "\n", with: " "))
-        let cleaned = await withTaskGroup(of: (Int, String).self) { group in
+        let decisions = await withTaskGroup(of: (Int, SentenceDecision).self) { group in
             for (index, sentence) in sentences.enumerated() {
-                group.addTask { (index, await cleanSentence(sentence)) }
+                group.addTask { (index, await decide(sentence, timed: record != nil)) }
             }
-            var results = [String](repeating: "", count: sentences.count)
-            for await (index, text) in group { results[index] = text }
-            return results
+            var results = [SentenceDecision?](repeating: nil, count: sentences.count)
+            for await (index, decision) in group { results[index] = decision }
+            return results.compactMap { $0 }
         }
-        return DictationFormatter.format(Sentences.join(cleaned), with: formatting)
+        let joined = Sentences.join(decisions.map(\.output))
+        let formatted = DictationFormatter.format(joined, with: formatting)
+        record?(sentences, decisions, joined)
+        return formatted
     }
 
     func cleanSentence(_ raw: String) async -> String {
+        await decide(raw).output
+    }
+
+    struct CleanupModel: Sendable {
+        let isReady: @Sendable () -> Bool
+        let polish: @Sendable (String) async throws -> String
+    }
+
+    private enum ModelResult: Sendable {
+        case candidate(String), timeout, error
+    }
+
+    func decide(_ raw: String, timed: Bool = false, model: CleanupModel? = nil) async -> SentenceDecision {
+        let start = timed ? ContinuousClock.now : nil
         let basic = TextCleanup.clean(raw)
-        guard !basic.isEmpty, Self.needsModel(basic, formatting: formatting) else { return basic }
-        guard #available(macOS 26.0, *), Self.modelIsReady else { return basic }
+        func result(
+            _ outcome: DictationTrace.ModelDecision, candidate: String? = nil, unsaid: [String] = [],
+            needsModel: Bool = false, modelReady: Bool? = nil
+        ) -> SentenceDecision {
+            SentenceDecision(
+                input: raw, rules: basic, candidate: candidate, outcome: outcome, unsaidWords: unsaid,
+                output: outcome == .accepted ? candidate ?? basic : basic,
+                durationMs: start.map {
+                    let elapsed = (ContinuousClock.now - $0).components
+                    return Double(elapsed.seconds) * 1000 + Double(elapsed.attoseconds) / 1e15
+                },
+                needsModel: needsModel, modelReady: modelReady
+            )
+        }
+
+        guard !basic.isEmpty else { return result(.emptyInput) }
+        guard Self.needsModel(basic, formatting: formatting) else { return result(.rulesOnly) }
+        let model = model ?? Self.systemModel
+        guard let model, model.isReady() else { return result(.unavailable, needsModel: true, modelReady: false) }
 
         let timeout = modelTimeout
-        let polished = await withTaskGroup(of: String?.self) { group in
-            group.addTask { await Self.polish(basic) }
+        let polished = await withTaskGroup(of: ModelResult.self) { group in
             group.addTask {
-                try? await Task.sleep(for: timeout)
-                return nil
+                do { return .candidate(try await model.polish(basic)) }
+                catch { return .error }
             }
-            let first = await group.next() ?? nil
+            group.addTask {
+                do {
+                    try await Task.sleep(for: timeout)
+                    return .timeout
+                } catch { return .error }
+            }
+            let first = await group.next() ?? .error
             group.cancelAll()
             return first
         }
-        guard let polished, Self.isPlausible(polished, comparedTo: basic) else { return basic }
-        return polished
+        switch polished {
+        case .timeout: return result(.timeout, needsModel: true, modelReady: true)
+        case .error: return result(.error, needsModel: true, modelReady: true)
+        case .candidate(let candidate):
+            let (outcome, unsaid) = Self.plausibility(of: candidate, comparedTo: basic)
+            return result(outcome, candidate: candidate, unsaid: unsaid, needsModel: true, modelReady: true)
+        }
     }
 
+    private static var systemModel: CleanupModel? {
+        guard #available(macOS 26.0, *) else { return nil }
+        return CleanupModel(isReady: { modelIsReady }, polish: { try await polish($0) })
+    }
 
     private static let needsModelPatterns: [String] = [
         #"\b(?:actually|no wait|wait no|i mean|scratch that|sorry|or rather|make that|no,? (?:make it|it's|its))\b"#,
@@ -106,7 +172,7 @@ struct TextCleaner: Sendable {
     }
 
     @available(macOS 26.0, *)
-    private static func polish(_ text: String) async -> String? {
+    private static func polish(_ text: String) async throws -> String {
         do {
             let session = await ModelSessions.shared.take()
             defer { Task { await ModelSessions.shared.prepare() } }
@@ -117,15 +183,22 @@ struct TextCleaner: Sendable {
             return response.content.trimmingCharacters(in: .whitespacesAndNewlines)
         } catch {
             logger.error("Model cleanup failed: \(error.localizedDescription)")
-            return nil
+            throw error
         }
     }
 
     static func isPlausible(_ candidate: String, comparedTo basic: String) -> Bool {
-        guard !candidate.isEmpty else { return false }
+        plausibility(of: candidate, comparedTo: basic).0 == .accepted
+    }
+
+    private static func plausibility(
+        of candidate: String, comparedTo basic: String
+    ) -> (DictationTrace.ModelDecision, [String]) {
+        guard !candidate.isEmpty else { return (.emptyCandidate, []) }
         let ratio = Double(candidate.count) / Double(max(basic.count, 1))
-        guard ratio >= 0.5, ratio <= 1.3 else { return false }
-        return unsaidWords(in: candidate, comparedTo: basic).isEmpty
+        guard ratio >= 0.5, ratio <= 1.3 else { return (.lengthRatio, []) }
+        let unsaid = unsaidWords(in: candidate, comparedTo: basic)
+        return (unsaid.isEmpty ? .accepted : .unsaidWords, unsaid)
     }
 
     static func unsaidWords(in text: String, comparedTo said: String) -> [String] {

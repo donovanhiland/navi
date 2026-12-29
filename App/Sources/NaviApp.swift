@@ -40,6 +40,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var extraHotKeys: [HotKey] = []
     private var screenshotHotKeys: [HotKey] = []
     private var pasteLastHotKey: HotKey?
+    private var traceNotePanels: [UUID: NSPanel] = [:]
     private lazy var naviMenu = NaviMenu(app: self)
     private lazy var settingsWindow = SettingsWindowController(app: self)
     private lazy var pickColorRecorder = HistoryShortcutRecorder(
@@ -63,6 +64,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if !CaptureFeature.hasScreenAccess { CaptureFeature.requestScreenAccess(openSettings: false) }
         clipboard.start()
         clipboard.onAnnotate = { [weak self] item in self?.capture.annotate(inboxID: item.id) }
+        clipboard.dictationAction = { [weak self] historyID in
+            guard let self, let flag = self.dictation.traceFlag(for: historyID) else { return nil }
+            return HistoryDictationAction(isFlagged: flag.isFlagged) { [weak self] in
+                self?.flagDictation(id: flag.id, historyID: historyID, flagged: !flag.isFlagged)
+            }
+        }
         _ = naviMenu
         registerHotKeys()
         quitCleanlyOnSignals()
@@ -87,6 +94,35 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if !ClipboardFeature.hasAccessibility {
             ClipboardFeature.requestAccessibility()
         }
+    }
+
+    func flagDictation(id: UUID, historyID: UUID? = nil, flagged: Bool = true) {
+        dictation.setTraceFlag(flagged, id: id, historyID: historyID) { [weak self] in
+            self?.showTraceNote(id: id)
+        }
+    }
+
+    private func showTraceNote(id: UUID) {
+        if let panel = traceNotePanels[id] {
+            panel.makeKeyAndOrderFront(nil)
+            return
+        }
+        let panel = NSPanel(
+            contentRect: NSRect(x: 0, y: 0, width: 360, height: 148),
+            styleMask: [.titled], backing: .buffered, defer: false
+        )
+        panel.title = "Dictation Flagged"
+        panel.isReleasedWhenClosed = false
+        panel.hidesOnDeactivate = false
+        panel.contentViewController = NSHostingController(rootView: TraceNoteView { [weak self] note in
+            guard let self else { return }
+            if let note { self.dictation.saveTraceNote(note, id: id) }
+            self.traceNotePanels.removeValue(forKey: id)?.close()
+        })
+        traceNotePanels[id] = panel
+        panel.center()
+        NSApp.activate()
+        panel.makeKeyAndOrderFront(nil)
     }
 
     func applicationWillTerminate(_ notification: Notification) {
@@ -357,5 +393,32 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
         clipboard.showPanel()
         return false
+    }
+}
+
+private struct TraceNoteView: View {
+    let finish: (String?) -> Void
+    @State private var note = ""
+    @FocusState private var editing: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Add a note about this dictation (optional).")
+            TextField("What went wrong?", text: $note)
+                .focused($editing)
+                .onChange(of: note) { _, value in
+                    if value.unicodeScalars.count > 500 { note = String(value.unicodeScalars.prefix(500)) }
+                }
+            HStack {
+                Spacer()
+                Button("Skip") { finish(nil) }.keyboardShortcut(.cancelAction)
+                Button("Save Note") { finish(note) }
+                    .keyboardShortcut(.defaultAction)
+                    .disabled(note.isEmpty)
+            }
+        }
+        .padding(18)
+        .frame(width: 360)
+        .onAppear { editing = true }
     }
 }

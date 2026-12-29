@@ -1,0 +1,104 @@
+{
+  "schema_version": 1,
+  "capture_id": "6fa9be51-4d4f-4aed-9f76-ffafa777bab5",
+  "history_item_id": "c0dad175-8024-4bef-bf49-5cb87ff2b844",
+  "captured_at": "2026-12-20T23:00:00.000Z",
+  "platform": "macos",
+  "app_version": "0.1.0",
+  "build": "1",
+  "os_version": "macOS 26.0",
+  "source_app": {
+    "name": "Example Editor",
+    "bundle_id": null
+  },
+  "engine": "ParakeetEngine",
+  "model_version": "v3",
+  "locale": null,
+  "audio": {
+    "sample_rate_hz": 16000,
+    "channels": 1,
+    "sample_count": 64000
+  },
+  "formatting": {
+    "numbers": true,
+    "lists": true,
+    "punctuation": true,
+    "protected_terms": []
+  },
+  "vocabulary": [],
+  "timing": {
+    "release_ms": 3800,
+    "tail_end_ms": 4010,
+    "heard_ms": 4040,
+    "text_ready_ms": 4100,
+    "release_to_text_ms": 300,
+    "queue_duration_ms": 60
+  },
+  "passes": [
+    {
+      "id": 0,
+      "trigger": "quiet",
+      "start_sample": 0,
+      "end_sample": 60000,
+      "started_ms": 1200,
+      "duration_ms": 43,
+      "status": "applied",
+      "cut_after_sample": 26600,
+      "committed_count": 1,
+      "vocabulary_id": null,
+      "vocabulary_result": "skipped",
+      "raw_asr": "  Check the map. Check the map. ",
+      "post_vocab": "Check the map. Check the map.",
+      "post_vocab_seam": [
+        "Check the map.",
+        "Check the map."
+      ],
+      "tokens": [
+        {
+          "text": "Check",
+          "start_sample": 640,
+          "end_sample": 2400
+        },
+        {
+          "text": "map.",
+          "start_sample": 17400,
+          "end_sample": 19800
+        }
+      ]
+    }
+  ],
+  "segments": [
+    {
+      "pass_id": 0,
+      "sentence_index": 0,
+      "selected_by": "committed",
+      "post_vocab_seam": "Check the map.",
+      "post_rules": "Check the map.",
+      "model_candidate": null,
+      "model_decision": "rules_only",
+      "unsaid_words": [],
+      "post_model": "Check the map.",
+      "cleanup_duration_ms": 0.2
+    },
+    {
+      "pass_id": 0,
+      "sentence_index": 1,
+      "selected_by": "reused",
+      "post_vocab_seam": "Check the map.",
+      "post_rules": "Check the map.",
+      "model_candidate": null,
+      "model_decision": "rules_only",
+      "unsaid_words": [],
+      "post_model": "Check the map.",
+      "cleanup_duration_ms": 0.2
+    }
+  ],
+  "reused_pass_id": 0,
+  "raw_asr": "  Check the map. Check the map. ",
+  "post_vocab_seam": "Check the map. Check the map.",
+  "post_rules": "Check the map. Check the map.",
+  "post_model": "Check the map. Check the map.",
+  "final_output": "Check the map. Check the map.",
+  "flagged": false,
+  "flag_note": null
+}

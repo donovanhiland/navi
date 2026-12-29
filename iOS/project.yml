@@ -30,6 +30,8 @@ targets:
       - path: Shared
       - path: ../Packages/NaviDictation/Sources/NaviDictation/TextCleanup.swift
         group: Dictation
+      - path: ../Packages/NaviDictation/Sources/NaviDictation/DictationTrace.swift
+        group: Dictation
       - path: ../Packages/NaviDictation/Sources/NaviDictation/TextCleaner.swift
         group: Dictation
       - path: ../Packages/NaviDictation/Sources/NaviDictation/Sentences.swift

@@ -21,6 +21,7 @@ final class ClipboardPanelController {
     private var topLeft: CGPoint = .zero
     private var screenFrame: CGRect = .zero
 
+    var dictationAction: ((UUID) -> HistoryDictationAction?)?
     var onAnnotate: ((CaptureItem) -> Void)?
 
     init(model: ClipboardModel, onChoose: @escaping (CaptureItem) -> Void) {
@@ -38,6 +39,7 @@ final class ClipboardPanelController {
             let host = NSHostingView(rootView: ClipboardListView(
                 model: model,
                 onChoose: { [weak self] item in self?.choose(item) },
+                dictationAction: { [weak self] id in self?.dictationAction?(id) },
                 onQuit: { NSApp.terminate(nil) }
             ))
             let container = Self.menuBackground(cornerRadius: 10)

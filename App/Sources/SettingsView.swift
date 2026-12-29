@@ -47,6 +47,12 @@ final class SettingsModel {
     var talkToTypeOptions: [Toggle] = []
     var talkToTypeChoices: [Choice] = []
     var vocabulary: VocabularyStore?
+    var refreshTraceDirectory: @MainActor () -> Void = {}
+    var hasTraceDirectory: @MainActor () -> Bool = { false }
+    var isClearingTraces: @MainActor () -> Bool = { false }
+    var traceProblem: @MainActor () -> String? = { nil }
+    var revealTraces: @MainActor () -> Void = {}
+    var clearTraces: @MainActor () -> Void = {}
     var permissions: [Permission] = []
     var saveFolder: @MainActor () -> URL = { FileManager.default.homeDirectoryForCurrentUser }
     var followsSystemSaveFolder: @MainActor () -> Bool = { true }
@@ -309,6 +315,7 @@ private struct CapturePage: View {
 
 private struct TalkToTypePage: View {
     let model: SettingsModel
+    @State private var confirmsTraceClear = false
 
     var body: some View {
         Form {
@@ -335,8 +342,31 @@ private struct TalkToTypePage: View {
                     SectionTitle("Options")
                 }
             }
+            if model.hasTraceDirectory() || model.isClearingTraces() || model.traceProblem() != nil {
+                Section {
+                    if model.hasTraceDirectory() {
+                        Button("Reveal in Finder", action: model.revealTraces)
+                        Button("Clear All Dictation Traces…", role: .destructive) { confirmsTraceClear = true }
+                            .disabled(model.isClearingTraces())
+                    }
+                    if model.isClearingTraces() {
+                        ProgressView("Clearing dictation traces…")
+                    }
+                    if let problem = model.traceProblem() {
+                        Text(problem).foregroundStyle(.secondary)
+                    }
+                } header: {
+                    SectionTitle("Dictation Traces")
+                }
+            }
         }
         .formStyle(.grouped)
+        .onAppear(perform: model.refreshTraceDirectory)
+        .confirmationDialog("Clear all dictation traces?", isPresented: $confirmsTraceClear) {
+            Button("Clear All Dictation Traces", role: .destructive, action: model.clearTraces)
+        } message: {
+            Text("This permanently deletes saved dictation audio and traces, including flagged traces. History, promoted cases, and audit reports stay.")
+        }
         .animation(SettingsMetrics.stateAnimation, value: model.revision)
     }
 }

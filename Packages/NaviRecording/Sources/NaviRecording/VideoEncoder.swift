@@ -39,7 +39,7 @@ final class VideoEncoder: @unchecked Sendable {
         self.queue = queue
         self.output = output
         converter = ChromaConverter(width: width, height: height)
-        governor = QualityGovernor(bitsPerSecond: Double(bitRate))
+        governor = QualityGovernor(bitsPerSecond: Double(bitRate), framesPerSecond: framesPerSecond)
         let profile = codec == kCMVideoCodecType_HEVC ? kVTProfileLevel_HEVC_Main_AutoLevel : kVTProfileLevel_H264_High_AutoLevel
         let properties: [CFString: Any] = [
             kVTCompressionPropertyKey_RealTime: true,
@@ -80,7 +80,12 @@ final class VideoEncoder: @unchecked Sendable {
             droppedFrames += 1
             return
         }
-        let frame = converter?.convert(source) ?? source
+        let converted = converter?.convert(source, after: lastFrame)
+        if let converted, !converted.isChanged {
+            screenIsStill(at: time)
+            return
+        }
+        let frame = converted?.buffer ?? source
         let isKey = !lastKeyTime.isValid || (time - lastKeyTime).seconds >= Self.keyFrameSeconds
         submit(frame, at: time, quantizer: isKey ? QualityGovernor.still : governor.quantizer, isKey: isKey)
         lastFrame = frame

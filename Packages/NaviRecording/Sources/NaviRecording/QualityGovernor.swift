@@ -1,5 +1,4 @@
 struct QualityGovernor: Equatable {
-    static let moving = 24.0
     static let still = 18.0
     static let coarsest = 44.0
     static let budgetShare = 0.85
@@ -9,11 +8,16 @@ struct QualityGovernor: Equatable {
     static let reaction = 0.25
 
     let bitsPerSecond: Double
-    private(set) var quantizer = Self.moving
+    let moving: Double
+    private(set) var quantizer: Double
     private(set) var debt = 0.0
     private var lastTime: Double?
 
-    init(bitsPerSecond: Double) {
+    static func movingQuantizer(framesPerSecond: Int) -> Double { framesPerSecond > 30 ? 19 : 21 }
+
+    init(bitsPerSecond: Double, framesPerSecond: Int) {
+        moving = Self.movingQuantizer(framesPerSecond: framesPerSecond)
+        quantizer = moving
         self.bitsPerSecond = bitsPerSecond * Self.budgetShare
     }
 
@@ -23,7 +27,7 @@ struct QualityGovernor: Equatable {
         next.lastTime = max(time, lastTime ?? time)
         next.debt = max(debt - elapsed * bitsPerSecond, 0) + Double(bytes * 8)
         let pressure = next.debt / (bitsPerSecond * Self.burstSeconds)
-        let target = Self.moving + (Self.coarsest - Self.moving) * min(max(pressure - Self.easyPressure, 0) / Self.pressureRange, 1)
+        let target = moving + (Self.coarsest - moving) * min(max(pressure - Self.easyPressure, 0) / Self.pressureRange, 1)
         next.quantizer = quantizer + (target - quantizer) * Self.reaction
         return next
     }

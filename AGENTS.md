@@ -230,7 +230,26 @@ Desktop Icons). Not checked yet: the `⌥⇧⌘N` menu and a second display.
   shortcut, or a pick from the list; it pauses Navi's hot keys and the Talk
   Key while it is open. A shortcut can not clash with Navi's other shortcuts
   or the History shortcut.
-- `Packages/NaviRecording`: record bar, `SCStream` → MP4 (H.264/AAC), mic and
+- Recording quality (`Packages/NaviRecording`, numbers in `docs/performance.md`):
+  - `VideoEncoder` drives VideoToolbox directly and `RecordingSink` writes its frames as they are.
+    There is no second pass, so a stop closes the file in about 20 ms.
+  - H.264 up to 4096 × 2304 pixels (at most 4096 on a side), because it plays everywhere and beat hardware
+    HEVC on screen content. Larger captures use HEVC at full size (`VideoSize`, up to 8192).
+  - Each frame gets its own quantizer (`BaseFrameQP`, which needs the low-latency encoder):
+    `QualityGovernor` uses 21 while things move (19 at 60 fps) and 18 for key frames and for one
+    extra frame 0.1 s after the screen goes still. It gets coarser only when a recording
+    would pass 85% of the old bit rate (`RecordingMath.videoBitRate`), as with full-screen video.
+    A Mac without `BaseFrameQP` uses that bit rate as an average.
+  - No frame reordering (it made screen recordings 23 to 43% larger). A key frame every 10 s. A longer
+    gap saves more on still screens but makes seeking slower.
+  - `ChromaConverter` (Metal) makes the 4:2:0 picture. It corrects brightness and color against what
+    a player will show, so small colored text stays sharper than with the system conversion.
+    It also finds frames that did not change (window recordings send them) and skips them.
+  - Recordings are sRGB and tagged as such (BT.709 primaries and matrix, sRGB transfer). Untagged
+    display colors made pure red play back as (236, 58, 40). Colors outside sRGB are clipped.
+  - The last frame is held until the stop, so a still ending is not cut.
+  - After a change here, run `Bench/quality.sh`. No clip may score below `Bench/results`.
+- `Packages/NaviRecording`: record bar, `SCStream` → MP4 (H.264 or HEVC, AAC), mic and
   computer audio (mixed to one track), camera bubble, click and key overlays,
   hide icons (starts from the Hide Desktop Icons setting), mute notifications,
   red stop item in the menu bar, a dashed red frame just outside a recorded
@@ -582,6 +601,7 @@ Xnapper's backgrounds, and macshot's auto-redact.
 | `tools/dictation-audit/` | Standalone Python 3 trace validator and auditor. Validation is local by default |
 | `Packages/NaviPad` | iPhone keyboard and app link: pad state, App Group store, Darwin signals, cleanup diff |
 | `iOS/project.yml` | XcodeGen spec for the iPhone app (`NaviPhone`) and the keyboard (`NaviKeyboard`) |
+| `Packages/NaviRecording/Bench` | Recording quality benchmark: `quality.sh`, `quality-score.py`, saved results |
 | `docs/performance.md` | Speed goal and numbers for every area; capture, recording, and history benchmarks |
 | `Packages/NaviClipboard/Bench` | Saved `history-bench` results |
 | `telemetry/` | Usage sharing server: Cloudflare Worker and D1 schema (`docs/telemetry.md`) |
@@ -607,7 +627,8 @@ cd Packages/NaviCapture && swift test   # capture, markup, stitch, background te
 NAVI_SNAPSHOTS=/tmp/navi-snaps swift test --filter EditorSnapshot  # in NaviCapture: draws the markup editor to PNGs (760/1000/1400 wide, dark and light) and edit after capture (1440 × 900; NAVI_BACKDROP=<png> for a real screen behind it) to check their look
 NAVI_TOOLTIP_FRAMES=/tmp/navi-tips swift test --filter TooltipDemo  # in NaviCapture: records the toolbar tooltips as 30 fps PNG frames, for a video
 NAVI_TEXT_FRAMES=/tmp/navi-text swift test --filter TextDemo  # in NaviCapture: records the text tool (type, wrap, size, color, side and corner handles) as 30 fps PNG frames
-cd Packages/NaviRecording && swift test # recording math, GIF, audio mixdown
+cd Packages/NaviRecording && swift test # recording math, encoder, color, GIF, audio mixdown
+Packages/NaviRecording/Bench/quality.sh [clips...]  # recording size and quality against lossless clips (needs ffmpeg with libvmaf, and uv)
 cd Packages/NaviDictation && swift test # cleanup rules, fn gestures, Talk Key, fn setting, scoring
 cd Packages/NaviDictation && swift run dictation-bench [--audio [--speech apple,parakeet]] [--category long] [--failures] [--save]
 NAVI_LIVE_OUT=/tmp/live.json swift test --filter LivePreviewReplay  # in NaviDictation: plays spoken audio in real time through LiveDictation and checks the live words

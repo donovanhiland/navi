@@ -26,6 +26,7 @@ struct RecordingMathTests {
         #expect(size.width == 5120)
         #expect(size.height == 2880)
         #expect(VideoSize.codec(width: 4096, height: 2304) == kCMVideoCodecType_H264)
+        #expect(VideoSize.codec(width: 4096, height: 4096) == kCMVideoCodecType_HEVC)
         #expect(VideoSize.codec(width: 5120, height: 2880) == kCMVideoCodecType_HEVC)
     }
 

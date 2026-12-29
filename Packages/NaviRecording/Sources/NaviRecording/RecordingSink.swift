@@ -103,11 +103,16 @@ final class RecordingSink: NSObject, SCStreamOutput, SCStreamDelegate, @unchecke
             unwritten.append(sample)
             writeWaitingSamples()
         case .failure(let error):
-            guard encoderFailure == nil else { return }
-            encoderFailure = error
-            Self.logger.error("Encoding stopped: \(error.localizedDescription, privacy: .public)")
-            if !finished { onStreamStopped?(error) }
+            fail(error)
         }
+    }
+
+    private func fail(_ error: RecordingError) {
+        guard encoderFailure == nil else { return }
+        encoderFailure = error
+        unwritten = []
+        Self.logger.error("Encoding stopped: \(error.localizedDescription, privacy: .public)")
+        if !finished { onStreamStopped?(error) }
     }
 
     private func startWriting(with sample: CMSampleBuffer) -> Bool {
@@ -116,12 +121,12 @@ final class RecordingSink: NSObject, SCStreamOutput, SCStreamDelegate, @unchecke
         let input = AVAssetWriterInput(mediaType: .video, outputSettings: nil, sourceFormatHint: sample.formatDescription)
         input.expectsMediaDataInRealTime = true
         guard writer.canAdd(input) else {
-            encoderFailure = .writerFailed("the video format was refused")
+            fail(.writerFailed("the video format was refused"))
             return false
         }
         writer.add(input)
         guard writer.startWriting() else {
-            encoderFailure = .writerFailed(writer.error?.localizedDescription ?? "could not start")
+            fail(.writerFailed(writer.error?.localizedDescription ?? "could not start"))
             return false
         }
         writer.startSession(atSourceTime: firstTime)
@@ -137,8 +142,7 @@ final class RecordingSink: NSObject, SCStreamOutput, SCStreamDelegate, @unchecke
         guard let videoInput else { return }
         while let sample = unwritten.first, videoInput.isReadyForMoreMediaData {
             guard videoInput.append(sample) else {
-                encoderFailure = encoderFailure ?? .writerFailed(writer.error?.localizedDescription ?? "a frame was refused")
-                unwritten = []
+                fail(.writerFailed(writer.error?.localizedDescription ?? "a frame was refused"))
                 return
             }
             unwritten.removeFirst()
@@ -200,6 +204,11 @@ final class RecordingSink: NSObject, SCStreamOutput, SCStreamDelegate, @unchecke
         systemAudioInput?.markAsFinished()
         microphoneInput?.markAsFinished()
         let duration = max((end - firstTime).seconds, 0)
+        writeWaitingSamples()
+        guard !unwritten.isEmpty else {
+            close(videoInput, at: end, duration, continuation)
+            return
+        }
         nonisolated(unsafe) var closing = false
         nonisolated(unsafe) let track = videoInput
         track.requestMediaDataWhenReady(on: queue) { [self] in
@@ -207,14 +216,25 @@ final class RecordingSink: NSObject, SCStreamOutput, SCStreamDelegate, @unchecke
             writeWaitingSamples()
             guard unwritten.isEmpty else { return }
             closing = true
-            writer.endSession(atSourceTime: end)
-            track.markAsFinished()
-            writer.finishWriting { [self] in
-                if writer.status == .completed {
-                    continuation.resume(returning: duration)
-                } else {
-                    continuation.resume(throwing: RecordingError.writerFailed(writer.error?.localizedDescription ?? "unknown error"))
-                }
+            close(track, at: end, duration, continuation)
+        }
+    }
+
+    private func close(
+        _ track: AVAssetWriterInput, at end: CMTime, _ duration: TimeInterval,
+        _ continuation: CheckedContinuation<TimeInterval, any Error>
+    ) {
+        guard writer.status == .writing else {
+            continuation.resume(throwing: encoderFailure ?? RecordingError.writerFailed(writer.error?.localizedDescription ?? "unknown error"))
+            return
+        }
+        writer.endSession(atSourceTime: end)
+        track.markAsFinished()
+        writer.finishWriting { [self] in
+            if writer.status == .completed {
+                continuation.resume(returning: duration)
+            } else {
+                continuation.resume(throwing: RecordingError.writerFailed(writer.error?.localizedDescription ?? "unknown error"))
             }
         }
     }

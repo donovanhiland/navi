@@ -4,9 +4,9 @@ import Metal
 final class ChromaConverter {
     static let correctionRounds = 2
 
-    private struct Planes {
-        let luma: MTLTexture
-        let chroma: MTLTexture
+    struct Frame {
+        let buffer: CVPixelBuffer
+        let isChanged: Bool
     }
 
     private let width: Int
@@ -16,6 +16,8 @@ final class ChromaConverter {
     private let correctLuma: MTLComputePipelineState
     private let correctChroma: MTLComputePipelineState
     private let storeChroma: MTLComputePipelineState
+    private let findChange: MTLComputePipelineState
+    private let changed: MTLBuffer
     private let textures: CVMetalTextureCache
     private let pool: CVPixelBufferPool
     private let luma: MTLTexture
@@ -44,6 +46,7 @@ final class ChromaConverter {
         guard let cache, let pool = Self.makePool(width: width, height: height),
               let shrink = pipeline("shrinkChroma"), let correctLuma = pipeline("correctLuma"),
               let correctChroma = pipeline("correctChroma"), let storeChroma = pipeline("storeChroma"),
+              let findChange = pipeline("findChange"), let changed = device.makeBuffer(length: 4, options: .storageModeShared),
               let luma = scratch(.r16Float, width, height),
               let first = scratch(.rg16Float, width / 2, height / 2),
               let second = scratch(.rg16Float, width / 2, height / 2)
@@ -56,13 +59,15 @@ final class ChromaConverter {
         self.correctLuma = correctLuma
         self.correctChroma = correctChroma
         self.storeChroma = storeChroma
+        self.findChange = findChange
+        self.changed = changed
         textures = cache
         self.pool = pool
         self.luma = luma
         chroma = [first, second]
     }
 
-    func convert(_ source: CVPixelBuffer) -> CVPixelBuffer? {
+    func convert(_ source: CVPixelBuffer, after last: CVPixelBuffer? = nil) -> Frame? {
         guard CVPixelBufferGetWidth(source) == width, CVPixelBufferGetHeight(source) == height,
               CVPixelBufferGetPixelFormatType(source) == kCVPixelFormatType_32BGRA
         else { return nil }
@@ -83,13 +88,24 @@ final class ChromaConverter {
         }
         run(storeChroma, on: encoder, [chroma[Self.correctionRounds % 2], chroma[(Self.correctionRounds + 1) % 2], chromaPlane.texture], width / 2, height / 2)
         run(correctLuma, on: encoder, [picture.texture, chroma[(Self.correctionRounds + 1) % 2], lumaPlane.texture], width, height)
+        let before = last.flatMap { last in
+            texture(last, .r8Unorm, plane: 0, width, height).flatMap { luma in
+                texture(last, .rg8Unorm, plane: 1, width / 2, height / 2).map { (luma, $0) }
+            }
+        }
+        changed.contents().storeBytes(of: before == nil ? 1 : 0, as: UInt32.self)
+        if let before {
+            encoder.setBuffer(changed, offset: 0, index: 0)
+            run(findChange, on: encoder, [lumaPlane.texture, before.0.texture], width, height)
+            run(findChange, on: encoder, [chromaPlane.texture, before.1.texture], width / 2, height / 2)
+        }
         encoder.endEncoding()
         commands.commit()
         commands.waitUntilCompleted()
         guard commands.status == .completed else { return nil }
-        withExtendedLifetime((picture, lumaPlane, chromaPlane)) {}
+        withExtendedLifetime((picture, lumaPlane, chromaPlane, before)) {}
         VideoColor.tag(output)
-        return output
+        return Frame(buffer: output, isChanged: changed.contents().load(as: UInt32.self) != 0)
     }
 
     private func run(_ pipeline: MTLComputePipelineState, on encoder: MTLComputeCommandEncoder, _ images: [MTLTexture], _ width: Int, _ height: Int) {
@@ -201,6 +217,15 @@ final class ChromaConverter {
         float2 code = round(128.0 + 224.0 * chroma.read(at).rg);
         rounded.write(float4((code - 128.0) / 224.0, 0, 0), at);
         plane.write(float4(code / 255.0, 0, 0), at);
+    }
+
+    kernel void findChange(texture2d<float, access::read> now [[texture(0)]],
+                           texture2d<float, access::read> before [[texture(1)]],
+                           device atomic_uint &changed [[buffer(0)]],
+                           uint2 at [[thread_position_in_grid]]) {
+        if (any(now.read(at).rg != before.read(at).rg)) {
+            atomic_store_explicit(&changed, 1, memory_order_relaxed);
+        }
     }
     """
 }

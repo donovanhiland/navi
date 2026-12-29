@@ -106,6 +106,35 @@ Of those 81 ms, about 70 ms is ScreenCaptureKit's capture; key to handler is 2�
 
 Plain Debug builds do not optimize `PNGEncoder`, so the card step is slower there than with ImageIO. Measure with `-O` or Release.
 
+### Recording size and quality
+
+Apple M4 Pro, macOS 26.5.2, December 2026. Each clip is a lossless 3024 × 1964 picture (code-5k is 5120 × 2880) of 6 to 10 s, sent through the real `RecordingSink`. "Before" is the encoder settings of `main` at `05d1b99` on the same frames. Every frame is scored.
+
+| Clip | Size before | Size now | Smaller | VMAF mean | VMAF worst frame | Text (dB) | Color error (ΔE) |
+|---|---:|---:|---:|---|---|---|---|
+| Still page, moving cursor, 60 fps | 3.66 MB | 0.56 MB | 6.5× | 96.40 → 96.49 | 92.8 → 96.2 | 37.5 → 40.1 | 0.47 → 0.38 |
+| Web page with animation, 30 fps | 6.26 MB | 0.86 MB | 7.3× | 97.33 → 97.37 | 91.7 → 96.1 | 39.3 → 42.8 | 0.40 → 0.35 |
+| Colored terminal text, 30 fps | 4.14 MB | 0.80 MB | 5.1× | 95.40 → 96.32 | 92.4 → 95.6 | 29.3 → 30.8 | 2.42 → 2.09 |
+| Window dragging, 60 fps | 24.26 MB | 14.47 MB | 1.7× | 97.91 → 97.95 | 90.4 → 95.7 | 33.6 → 35.9 | 1.10 → 0.94 |
+| Fast code scrolling, 30 fps | 11.99 MB | 8.36 MB | 1.4× | 97.80 → 98.20 | 92.2 → 95.7 | 33.9 → 36.6 | 1.18 → 0.98 |
+| Code scrolling at 5K, 30 fps | 9.74 MB | 6.47 MB | 1.5× | 78.87 → 98.42 | 74.7 → 96.2 | 27.9 → 36.2 | 2.00 → 0.99 |
+| Full-screen nature footage, 30 fps | 13.11 MB | 13.00 MB | 1.0× | 91.38 → 93.24 | 82.9 → 91.9 | 36.9 → 37.4 | 1.97 → 2.00 |
+
+The median over the six screen clips is 3.4×. Text is the RGB signal-to-noise ratio of a 1000 × 600 text crop.
+
+- **VMAF does not reach 100 here.** A lossless 4:2:0 copy scores 97.95 on the terminal clip and 98.41 on the web clip, and a still picture scores 97.4 against itself.
+- **Where the wall is.** On fast code scrolling, x264 and x265 made files of 12.0 and 16.4 MB at a slightly higher quality. SVT-AV1 with its screen tools made 3.1 MB, 3.8× smaller than before. Macs have no AV1 encoder and older iPhones cannot play it.
+- **What was tried and dropped.** Hardware HEVC below 4K: the same size as H.264 or larger at the same quality on screen content. Frame reordering: 23 to 43% larger. An offline second pass: 0 to 5% smaller. A key frame every 2 s: up to 3× larger on a still page.
+- **The cost.** An exact seek takes up to about 0.6 s at 60 fps (it was under 0.11 s), because key frames are 10 s apart.
+- **Real time.** A 10-minute 3024 × 1964 recording at 60 fps with sound kept all 36,000 frames. Picture and sound both end at 600.0 s. It used 13% of one core and 169 MB more memory, and the file closed in 34 ms after the stop.
+
+```sh
+Packages/NaviRecording/Bench/quality.sh          # all clips; STEP=10 for a quick look
+cd Packages/NaviRecording && NAVI_ENDURANCE_SECONDS=600 swift test -c release -Xswiftc -enable-testing --filter EnduranceBench
+```
+
+Results are in `Packages/NaviRecording/Bench/results/`. The footage is not in the repo; pass your own with `VIDEO=`.
+
 ### Recording benchmark
 
 ```sh

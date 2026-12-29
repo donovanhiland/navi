@@ -98,6 +98,15 @@ struct RecordingSinkTests {
         #expect(count == 4)
     }
 
+    @Test func aWindowThatSendsTheSameFrameAgainAddsNothing() async throws {
+        let page = Self.picture { x, y in (UInt8((x * y) % 256), UInt8(x % 256), UInt8(y % 256)) }
+        let frames = (0 ..< 60).map { (picture: Optional(page), time: Double($0) / 30) }
+        let (asset, _) = try await Self.record(frames, end: 2)
+        defer { Self.remove(asset) }
+        let count = try await SpeedBench.frameCount(of: asset.url)
+        #expect(count == 2)
+    }
+
     @Test func soundStartsWithThePicture() async throws {
         let page = Self.picture { x, _ in (UInt8(x % 256), 0, 0) }
         let frames = (0 ..< 60).map { (picture: Optional(page), time: Double($0) / 30) }
@@ -109,6 +118,23 @@ struct RecordingSinkTests {
         let sound = try await soundTrack.load(.timeRange)
         #expect(abs(video.start.seconds - sound.start.seconds) < 1.0 / 30)
         #expect(abs(video.end.seconds - sound.end.seconds) < 1.0 / 30)
+    }
+
+    @Test(arguments: [(2, 2), (40, 30), (100, 1200), (4096, 4096), (1964, 4096), (5120, 2880), (2880, 5120)])
+    func everySizeRecords(width: Int, height: Int) async throws {
+        let size = RecordingMath.videoPixelSize(points: CGSize(width: width, height: height), scale: 1)
+        let url = FileManager.default.temporaryDirectory.appending(path: "navi-size-\(UUID().uuidString).mp4")
+        defer { try? FileManager.default.removeItem(at: url) }
+        let sink = try RecordingSink(
+            url: url, width: size.width, height: size.height, framesPerSecond: 30, computerAudio: false, microphone: false
+        )
+        let start = CMTime(value: 7200, timescale: 1)
+        let sample = ScreenSample.make(ScreenSample.buffer(width: size.width, height: size.height), at: start)
+        sink.queue.sync { sink.handle(sample, of: .screen) }
+        _ = try await sink.finish(at: start + CMTime(value: 1, timescale: 1))
+        let track = try #require(try await AVURLAsset(url: url).loadTracks(withMediaType: .video).first)
+        let natural = try await track.load(.naturalSize)
+        #expect(natural == CGSize(width: size.width, height: size.height))
     }
 
     @Test func noFramesIsAnError() async throws {

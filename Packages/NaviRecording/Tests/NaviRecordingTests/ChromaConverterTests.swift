@@ -70,7 +70,7 @@ struct ChromaConverterTests {
     func thinColoredTextIsCloserThanAPlainConversion(ink: SIMD3<Double>, paper: SIMD3<Double>) throws {
         let source = Self.striped(ink, on: paper)
         let converter = try #require(ChromaConverter(width: Self.side, height: Self.side))
-        let ours = Self.error(try #require(converter.convert(source)), ink: ink, paper: paper)
+        let ours = Self.error(try #require(converter.convert(source)).buffer, ink: ink, paper: paper)
         let plain = Self.error(try Self.plain(source), ink: ink, paper: paper)
         #expect(ours < plain * 0.95, "ours \(ours), plain \(plain)")
     }
@@ -79,7 +79,17 @@ struct ChromaConverterTests {
         let gray = SIMD3(119.0, 119, 119)
         let converter = try #require(ChromaConverter(width: Self.side, height: Self.side))
         let output = try #require(converter.convert(Self.striped(gray, on: gray)))
-        #expect(Self.error(output, ink: gray, paper: gray) < 1)
+        #expect(Self.error(output.buffer, ink: gray, paper: gray) < 1)
+    }
+
+    @Test func theSameScreenTwiceIsNotAChange() throws {
+        let paper = SIMD3(255.0, 255, 255)
+        let converter = try #require(ChromaConverter(width: Self.side, height: Self.side))
+        let first = try #require(converter.convert(Self.striped(.zero, on: paper)))
+        #expect(first.isChanged)
+        #expect(try #require(converter.convert(Self.striped(.zero, on: paper), after: first.buffer)).isChanged == false)
+        let faint = SIMD3(3.0, 0, 0)
+        #expect(try #require(converter.convert(Self.striped(faint, on: paper), after: first.buffer)).isChanged)
     }
 
     @Test func aFrameOfAnotherSizeIsRefused() throws {

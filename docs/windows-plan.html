@@ -1509,6 +1509,7 @@ const MAP = [
   ['Dictation benchmark', 'swift run dictation-bench', '<code>dotnet run --project Bench</code> on the same cases', 'same'],
   ['Recording'],
   ['Record area, window, fullscreen to MP4', 'SCStream, AVAssetWriter', 'WGC and Media Foundation (hardware H.264, AAC)', 'same'],
+  ['Recording quality: constant quality, true colors, sharp colored text', 'VideoEncoder and QualityGovernor (a quantizer per frame: 21 moving, 19 at 60 fps, 18 for key and still frames, held under the old bit rate), ChromaConverter (corrected 4:2:0), sRGB tags, unchanged frames skipped, no B-frames, key frame every 10 s, last frame held to the stop', 'Not built: MediaWriter still uses an average bit rate and plain NV12. Use <code>CODECAPI_AVEncCommonRateControlMode</code> quality mode with <code>CODECAPI_AVEncVideoEncodeFrameQP</code>, no B-frames, <code>MF_MT_TRANSFER_FUNCTION</code> sRGB, and the same correction in <code>Nv12</code>. Needs a Windows PC to measure', 'gap'],
   ['Mic and computer audio mixed', 'ScreenCaptureKit audio', 'WASAPI mic plus loopback, mixed', 'same'],
   ['Camera bubble, click and key overlays', 'AVCaptureSession, CGEventTap', '<code>MediaCapture</code>, low-level mouse and keyboard hooks', 'same'],
   ['Red stop item', 'Menu bar', 'Red item in the tray with the timer', 'same'],

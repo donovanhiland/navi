@@ -32,7 +32,7 @@ struct EnduranceBench {
         let clip = QualityClip.windows()
         let canvas = QualityCanvas(width: clip.width, height: clip.height)
         let frames = (0 ..< 30).map { index -> CVPixelBuffer in
-            clip.render(canvas, 40 + index)
+            clip.render(canvas, 10 + index * 5)
             let buffer = ScreenSample.buffer(width: clip.width, height: clip.height)
             CVPixelBufferLockBaseAddress(buffer, [])
             for y in 0 ..< clip.height {

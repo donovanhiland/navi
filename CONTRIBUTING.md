@@ -35,7 +35,7 @@ Navi Dev is a separate app from the installed Navi, with its own permissions and
   shown in the PR.
 - **CI must pass.** The `Check` status runs every package's tests, an unsigned app build, a
   release dry run (archive, app checks, a signed update feed, nothing published), and the release
-  script tests. A PR that touches only Windows, the usage server, or docs skips the Mac jobs. Run
+  script tests. A PR that touches only Windows, the usage server, or docs skips the Mac job. Run
   the script tests with `scripts/tests/run.sh`.
 - **Agents are welcome.** You own the result: check it, and end the PR with the model and the
   tool you used.

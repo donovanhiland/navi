@@ -672,9 +672,10 @@ every package's tests, an unsigned Debug build, a release dry run, and the
 release script tests (`scripts/tests/run.sh`: release plan, notes HTML, and the
 signature checker against Sparkle's `sign_update`; `shellcheck`). `Check` sums
 them up and is the one status to require. On a PR that touches only `windows/`,
-`telemetry/`, `docs/`, or the root Markdown files, the three Mac jobs are skipped and
+`telemetry/`, `docs/`, or the root Markdown files, the Mac job is skipped and
 `Check` still passes; `scripts/ci-needs-mac.sh` holds the list, and any path not on it runs
-the Mac jobs. Pushes to `main` always run everything. `CONTRIBUTING.md` and
+the Mac job. All Mac checks share one job, so a run waits for one Mac, and each check runs
+even when an earlier one failed. Pushes to `main` always run everything. `CONTRIBUTING.md` and
 `.github/pull_request_template.md` say what a PR needs (one problem, Problem /
 Change / Verification, screenshots for UI).
 

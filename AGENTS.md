@@ -245,6 +245,8 @@ video editor.
   a rolling local record of audio and transcript stages, including vocabulary
   and source app identity. Flag a case from the Navi menu or History. Navi Dev
   has its own trace folder. [Trace and audit contract](docs/dictation-eval.md).
+  To turn your own traces into suggested fixes, use the `review-dictations` skill
+  (`.claude/skills/`, linked from `.agents/skills/`). Nothing dictated ever goes in this repo.
 
 ## Decisions
 

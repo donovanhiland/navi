@@ -126,7 +126,7 @@ The median over the six screen clips is 3.4×. Text is the RGB signal-to-noise r
 - **Where the wall is.** On fast code scrolling, x264 and x265 made files of 12.0 and 16.4 MB at a slightly higher quality. SVT-AV1 with its screen tools made 3.1 MB, 3.8× smaller than before. Macs have no AV1 encoder and older iPhones cannot play it.
 - **What was tried and dropped.** Hardware HEVC below 4K: the same size as H.264 or larger at the same quality on screen content. Frame reordering: 23 to 43% larger. An offline second pass: 0 to 5% smaller. A key frame every 2 s: up to 3× larger on a still page.
 - **The cost.** An exact seek takes up to about 0.6 s at 60 fps (it was under 0.11 s), because key frames are 10 s apart.
-- **Real time.** A 10-minute 3024 × 1964 recording at 60 fps with sound kept all 36,000 frames. Picture and sound both end at 600.0 s. It used 13% of one core and 169 MB more memory, and the file closed in 34 ms after the stop.
+- **Real time.** A 10-minute 3024 × 1964 recording at 60 fps with sound kept all 36,000 frames. Picture and sound both end at 600.0 s. It used 9% of one core and 177 MB more memory, and the file closed in 76 ms after the stop.
 
 ```sh
 Packages/NaviRecording/Bench/quality.sh          # all clips; STEP=10 for a quick look

@@ -50,6 +50,7 @@ final class ScreenRecorder {
         configuration.height = size.height
         configuration.minimumFrameInterval = CMTime(value: 1, timescale: CMTimeScale(settings.options.framesPerSecond))
         configuration.pixelFormat = kCVPixelFormatType_32BGRA
+        configuration.colorSpaceName = CGColorSpace.sRGB
         configuration.queueDepth = 6
         configuration.showsCursor = true
         configuration.captureResolution = .best

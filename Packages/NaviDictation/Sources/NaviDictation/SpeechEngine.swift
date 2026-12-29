@@ -32,6 +32,11 @@ enum SpeechEngines {
         return await apple()
     }
 
+    static var isLoadingModel: Bool {
+        if #available(macOS 26.0, *), AnalyzerEngine.isDownloading { return true }
+        return ParakeetModel.isLoading
+    }
+
     static func warmUpParakeet() {
         Task.detached(priority: .utility) { try? await ParakeetModel.shared.prepare() }
     }
@@ -51,6 +56,8 @@ struct AnalyzerEngine: SpeechEngine {
 
     private static let logger = Logger(subsystem: "com.donovanhiland.navi", category: "AnalyzerEngine")
     private static let download = OSAllocatedUnfairLock(initialState: false)
+
+    static var isDownloading: Bool { download.withLock { $0 } }
 
     static func makeIfReady() async -> AnalyzerEngine? {
         guard SpeechTranscriber.isAvailable,

@@ -14,6 +14,8 @@ final class TrimWindow: NSObject, NSWindowDelegate {
     private let playerItem: AVPlayerItem
     private var continuation: CheckedContinuation<Bool, Never>?
 
+    static var isOpen: Bool { !open.isEmpty }
+
     private init(url: URL) {
         sourceURL = url
         playerItem = AVPlayerItem(url: url)

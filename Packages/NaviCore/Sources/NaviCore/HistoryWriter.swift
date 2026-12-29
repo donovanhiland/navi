@@ -34,6 +34,8 @@ final class HistoryWriter: Sendable {
         if needsDrain { queue.async { self.drain() } }
     }
 
+    var isSaving: Bool { state.withLock { $0.drainQueued } }
+
     func flush() {
         queue.sync {}
     }

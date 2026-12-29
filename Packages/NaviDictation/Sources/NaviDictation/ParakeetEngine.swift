@@ -25,6 +25,9 @@ actor ParakeetModel {
     private var isBusy = false
     private var waiting: [CheckedContinuation<Void, Never>] = []
     private var finalsWaiting = 0
+    private static let loads = OSAllocatedUnfairLock(initialState: 0)
+
+    nonisolated static var isLoading: Bool { loads.withLock { $0 > 0 } }
 
     nonisolated static var isDownloaded: Bool {
         AsrModels.modelsExist(at: AsrModels.defaultCacheDirectory(for: version), version: version)
@@ -37,6 +40,8 @@ actor ParakeetModel {
         if let manager { return manager }
         if let loading { return try await loading.value }
         let task = Task { () throws -> AsrManager in
+            Self.loads.withLock { $0 += 1 }
+            defer { Self.loads.withLock { $0 -= 1 } }
             let models = try await AsrModels.downloadAndLoad(version: Self.version)
             let manager = AsrManager(config: .default)
             try await manager.loadModels(models)
@@ -132,7 +137,11 @@ actor ParakeetModel {
 
     private func ctcModels() async throws -> CtcModels {
         if let ctcLoading { return try await ctcLoading.value }
-        let task = Task { try await CtcModels.downloadAndLoad(variant: .ctc110m) }
+        let task = Task {
+            Self.loads.withLock { $0 += 1 }
+            defer { Self.loads.withLock { $0 -= 1 } }
+            return try await CtcModels.downloadAndLoad(variant: .ctc110m)
+        }
         ctcLoading = task
         do {
             return try await task.value

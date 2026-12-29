@@ -96,6 +96,8 @@ final class DictationTraceStore: @unchecked Sendable {
         }
     }
 
+    var isSaving: Bool { pendingLock.withLock { pending > 0 } }
+
     @discardableResult
     func save(
         generation: DictationTraceGeneration, make: @escaping @Sendable () throws -> DictationTraceRecorder.Recording,

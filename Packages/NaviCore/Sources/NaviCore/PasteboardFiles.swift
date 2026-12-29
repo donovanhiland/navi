@@ -29,6 +29,8 @@ final class PasteboardFiles: Sendable {
         queue.sync {}
     }
 
+    var isSaving: Bool { pending.withLock { !$0.isEmpty } }
+
     func flush() {
         queue.sync {}
     }

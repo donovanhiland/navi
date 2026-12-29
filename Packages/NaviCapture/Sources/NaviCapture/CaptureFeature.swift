@@ -57,6 +57,7 @@ public final class CaptureFeature {
     private var frozenScreens: [(NSScreen, CapturedImage)] = []
     private var editors: [EditorKey: any OpenEditor] = [:]
     private var isBusy = false
+    private var savesRunning = 0
     private let logger = Logger(subsystem: "com.donovanhiland.navi", category: "Capture")
 
     public init(inbox: Inbox, settings: CaptureSettings = CaptureSettings()) {
@@ -142,6 +143,20 @@ public final class CaptureFeature {
 
     public static func showMessage(_ message: String) { Toast.show(message) }
 
+    public var isCapturing: Bool { isBusy || session != nil || scrollSession != nil || inPlaceEditor != nil }
+
+    public var isEditing: Bool { !editors.isEmpty }
+
+    public var isSaving: Bool { savesRunning > 0 }
+
+    private func track(_ saving: Task<Void, Never>) {
+        savesRunning += 1
+        Task {
+            await saving.value
+            savesRunning -= 1
+        }
+    }
+
     public var hasPins: Bool { !pins.isEmpty }
 
     public func unlockPins() { pins.unlockAll() }
@@ -149,7 +164,7 @@ public final class CaptureFeature {
     public func closeAllPins() { pins.closeAll() }
 
     public func showRecording(url: URL, videoURL: URL, isGIF: Bool, duration: TimeInterval) {
-        Task {
+        track(Task {
             let thumbnail = await Self.thumbnail(of: videoURL)
             let item = await inbox.add(fileAt: videoURL, fileExtension: "mp4", kind: .recording, sourceApp: "Navi")
             let shot = thumbnail.map { CapturedImage(image: $0, scale: 1) }
@@ -164,7 +179,7 @@ public final class CaptureFeature {
             } catch {
                 logger.error("Could not make the recording card: \(error.localizedDescription)")
             }
-        }
+        })
     }
 
     private static func thumbnail(of url: URL) async -> CGImage? {
@@ -358,7 +373,7 @@ public final class CaptureFeature {
 
         case let (.area(captured, screen, _), .text):
             isBusy = false
-            Task { await copyText(captured.image, on: screen) }
+            track(Task { await copyText(captured.image, on: screen) })
 
         case let (.area(_, screen, rect), .scroll):
             startScrolling(on: screen, rect: rect, copies: copies, sourceApp: sourceApp)
@@ -489,7 +504,7 @@ public final class CaptureFeature {
             Toast.show("Copied", on: screen)
         }
         let createdAt = Date.now
-        Task {
+        track(Task {
             guard let encoded = await encode(result) else { return }
             storeMarkup(result, encoded, target: .new(sourceApp))
             switch action {
@@ -503,7 +518,7 @@ public final class CaptureFeature {
             case .stash:
                 Toast.show("Stashed. ⇧⌘V to find it", on: screen)
             }
-        }
+        })
     }
 
     @discardableResult
@@ -532,7 +547,7 @@ public final class CaptureFeature {
         let started = ContinuousClock.now
         let encoding = Task.detached(priority: .userInitiated) { captured.png() }
         let copies = forced || settings.copyToClipboard
-        Task {
+        track(Task {
             let encoded = await encoding.value
             let image = captured.nsImage
             defer { if copies { NaviPasteboard.write(image: image) } }
@@ -553,7 +568,7 @@ public final class CaptureFeature {
             }
             let elapsed = ContinuousClock.now - started
             logger.info("Capture to card: \(Int(elapsed / .milliseconds(1))) ms")
-        }
+        })
     }
 
     private func copy(_ card: Card) {
@@ -653,21 +668,21 @@ public final class CaptureFeature {
 
     private func applyMarkup(_ result: MarkupResult, toInboxID id: UUID) {
         if settings.copyToClipboard { NaviPasteboard.write(image: result.flatImage) }
-        Task {
+        track(Task {
             guard let encoded = await encode(result) else { return }
             storeMarkup(result, encoded, target: .existing(id))
-        }
+        })
     }
 
     private func applyMarkup(_ result: MarkupResult, to card: Card) {
         let image = result.flatImage
         if settings.copyToClipboard { NaviPasteboard.write(image: image) }
-        Task {
+        track(Task {
             guard let encoded = await encode(result) else { return }
             card.update(image: image, png: encoded.flat)
             guard let id = card.inboxID else { return }
             storeMarkup(result, encoded, target: .existing(id))
-        }
+        })
     }
 
     private func encode(_ result: MarkupResult) async -> EncodedMarkup? {
@@ -678,7 +693,7 @@ public final class CaptureFeature {
 
     private func trim(_ card: Card) {
         guard var video = card.video, let tools = videoTools else { return }
-        Task {
+        track(Task {
             guard let trimmed = await tools.trim(video.mp4) else { return }
             video.mp4 = trimmed
             video.duration = (try? await AVURLAsset(url: trimmed).load(.duration).seconds) ?? video.duration
@@ -690,7 +705,7 @@ public final class CaptureFeature {
             }
             card.update(video: video)
             if let id = card.inboxID { await inbox.updateFile(id, fileAt: trimmed) }
-        }
+        })
     }
 
     private func setGIF(_ card: Card, _ gif: Bool) {
@@ -702,7 +717,7 @@ public final class CaptureFeature {
         }
         guard let tools = videoTools else { return }
         Toast.show("Making a GIF…")
-        Task {
+        track(Task {
             do {
                 video.gif = try await tools.makeGIF(video.mp4)
                 video.showsGIF = true
@@ -711,7 +726,7 @@ public final class CaptureFeature {
             } catch {
                 Toast.show("Could not make the GIF")
             }
-        }
+        })
     }
 
     private func pin(_ card: Card) {
@@ -720,7 +735,7 @@ public final class CaptureFeature {
 
     private func copyText(from card: Card) {
         guard let image = card.cgImage else { return }
-        Task { await copyText(image, on: NSScreen.underMouse) }
+        track(Task { await copyText(image, on: NSScreen.underMouse) })
     }
 
     private func copyText(_ image: CGImage, on screen: NSScreen?) async {
@@ -744,7 +759,7 @@ public final class CaptureFeature {
     }
 
     private func applyBackground(_ shot: CapturedImage, to card: Card) {
-        Task {
+        track(Task {
             guard let png = await Task.detached(priority: .userInitiated, operation: { shot.png() }).value else {
                 logger.error("Could not encode the background as PNG")
                 return
@@ -753,7 +768,7 @@ public final class CaptureFeature {
             guard let id = card.inboxID else { return }
             inbox.updateFile(id, data: png)
             try? FileManager.default.removeItem(at: inbox.markupURL(for: id))
-        }
+        })
     }
 
     private func openBackground(_ card: Card) {

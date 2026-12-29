@@ -20,11 +20,17 @@ enum TextInserter {
     }
 
     private static var pending: PendingRestore?
+    private static var inserting = 0
+
+    static var isBusy: Bool { inserting > 0 || pending != nil }
+
     static let pasteGap: Duration = .milliseconds(200)
     private static var lastPaste: ContinuousClock.Instant?
 
     @discardableResult
     static func insert(_ text: String, pasteboard: NSPasteboard = .general) async -> Bool {
+        inserting += 1
+        defer { inserting -= 1 }
         if let lastPaste {
             try? await Task.sleep(until: lastPaste + pasteGap, clock: .continuous)
             guard !Task.isCancelled else { return false }

@@ -117,7 +117,11 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
         model.historyShortcut = { [app] in app.historyShortcut.display }
         model.changeHistoryShortcut = { [app] in app.changeHistoryShortcut() }
         model.clearHistory = { [app] in app.inbox.clearUnpinned() }
-        model.checkForUpdates = { [app] in app.updater.checkForUpdates(nil) }
+        model.isUpdateWaiting = { [app] in app.updates.isWaiting }
+        model.restartToUpdate = { [app] in app.updates.restartToUpdate() }
+        model.checkForUpdates = { [app, model] in
+            if app.updates.isWaiting { model.refresh() } else { app.updates.checkForUpdates() }
+        }
         let telemetry = app.telemetry
         model.usageSharing = [
             .init(

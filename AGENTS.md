@@ -512,9 +512,9 @@ video editor.
 - The Navi menu holds actions only: All-in-One, a Capture submenu (Area,
   Window, Fullscreen, Scrolling, Text, Self-Timer), Record Screen, Paste Last
   Dictation (while talk to type is on), Open History, Close All Cards (only
-  while a card is open), the pin items (only while a pin is open), Settings,
-  and Quit. Every on/off setting lives in the Settings window (`Settings…`,
-  `⌘,` in the menu; `App/Sources/SettingsWindow.swift` and `SettingsView.swift`).
+  while a card is open), the pin items (only while a pin is open), Restart to
+  Update (only while an update waits), Settings, and Quit. Every on/off setting
+  lives in the Settings window (`Settings…`, `⌘,` in the menu; `App/Sources/SettingsWindow.swift` and `SettingsView.swift`).
   It is a normal macOS window with a sidebar like System Settings: Capture
   (screenshot keys, after a shot, save folder, hide desktop icons), Talk to
   Type (the talk key; its options show only while talk to type is on),
@@ -563,6 +563,7 @@ Xnapper's backgrounds, and macshot's auto-redact.
 |---|---|
 | `project.yml` | XcodeGen spec. The `.xcodeproj` is generated and gitignored |
 | `App/Sources/NaviApp.swift` | Global hot keys, app wiring |
+| `App/Sources/AppUpdates.swift` | Sparkle, and when a waiting update may restart Navi |
 | `App/Sources/NaviMenu.swift` | Menu bar icon and the Navi menu (`⌥⇧⌘N` opens it at the mouse) |
 | `App/Sources/SettingsWindow.swift`, `SettingsView.swift`, `VocabularySettingsView.swift` | Settings window: sidebar pages for capture, talk to type, vocabulary, history, permissions, about |
 | `Packages/NaviCore` | `Inbox` (shared history store), `CaptureItem`, `HotKey` (Carbon global hotkeys), shared overlay pieces (`SelectionGeometry`, `SelectionFrame`, `BarStyle`, `HoverTip`, `BackgroundCursor`) |
@@ -720,8 +721,25 @@ body becomes the commit body.
 
 Share
 `https://github.com/donovanhiland/navi/releases/latest/download/Navi.zip`.
-Navi checks `…/releases/latest/download/appcast.xml` daily and from "Check for
-Updates…" in the menu. Debug builds never update themselves.
+Navi checks `…/releases/latest/download/appcast.xml` daily and from Settings, About,
+"Check Now". Debug builds never update themselves.
+
+**Installing a waiting update** (`App/Sources/AppUpdates.swift`; the rules are
+`NaviCore`'s `UpdateRestart`). Sparkle installs a silent update only when the app quits,
+so Navi takes over the install (`willInstallUpdateOnQuit` returns true):
+- When Navi is idle, it restarts by itself: automatic updates are on, no key or mouse for
+  5 minutes, and nothing is busy, on two checks in a row a minute apart with no sleep
+  between them. Unknown counts as busy.
+- Busy (`AppDelegate.updateHolds`): recording, dictation, an open editor, trim, or trace
+  note, a capture, a save, a question or a missing permission Navi asks for at launch, any
+  open Navi window, a card, a pin, or a speech model loading. A new feature that can lose
+  work or show something must be added there.
+- "Restart to Update" shows in the menu, and in About in place of Check Now (Sparkle
+  checks nothing while an update waits). It ignores idle time, cards, pins, and windows,
+  but is dimmed with the reason while work would be lost (`UpdateHold.losesWork`).
+- Sparkle's installer sends the quit, so `applicationWillTerminate` runs as usual.
+  `applicationShouldTerminate` checks once more and refuses that quit if Navi became busy.
+  It never refuses the user's own Quit, a log out, or a shutdown.
 
 The app icon is drawn by `scripts/make-icon.swift` into
 `App/Assets.xcassets/AppIcon.appiconset`. The iPhone icon is the same drawing,

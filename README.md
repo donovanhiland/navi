@@ -114,6 +114,8 @@ A Windows 11 preview is being built. It has only the menu and settings so far. G
 under "Windows preview" on the [Releases page](https://github.com/donovanhiland/navi/releases).
 
 Navi updates itself. It checks once a day, or use **Check Now** under About in Navi Settings.
+With automatic installs on, a downloaded update installs when Navi has been idle for a while, or when you
+pick **Restart to Update** in the Navi menu.
 
 ### First launch
 

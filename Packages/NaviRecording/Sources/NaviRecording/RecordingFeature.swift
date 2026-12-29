@@ -32,6 +32,10 @@ public final class RecordingFeature {
 
     public var isRecording: Bool { state == .starting || state == .recording }
 
+    public var isBusy: Bool { state != .idle }
+
+    public static var isTrimming: Bool { TrimWindow.isOpen }
+
     public static var hasScreenAccess: Bool { CGPreflightScreenCaptureAccess() }
 
     public func showRecordBar(

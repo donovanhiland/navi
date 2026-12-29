@@ -1,4 +1,5 @@
 import AVFoundation
+import os
 @preconcurrency import Speech
 
 public enum DictationPermissions {
@@ -40,7 +41,13 @@ public enum DictationPermissions {
         return speechRecognition == .granted
     }
 
+    private static let asking = OSAllocatedUnfairLock(initialState: 0)
+
+    static var isAsking: Bool { asking.withLock { $0 > 0 } }
+
     public static func requestAll() async -> Bool {
+        asking.withLock { $0 += 1 }
+        defer { asking.withLock { $0 -= 1 } }
         let microphone = await requestMicrophone()
         let speech = await requestSpeechRecognition()
         return microphone && speech

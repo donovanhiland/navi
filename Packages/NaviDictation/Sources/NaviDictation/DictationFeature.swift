@@ -296,6 +296,16 @@ public final class DictationFeature {
         )
     }
 
+    public var isBusy: Bool { session != nil || isProcessing || TextInserter.isBusy }
+
+    public var isSavingTrace: Bool { traceStore?.isSaving == true || traceUI.clearing }
+
+    public var showsPasteCard: Bool { pasteFailed.isVisible }
+
+    public static var isLoadingModel: Bool { SpeechEngines.isLoadingModel }
+
+    public static var isAskingPermission: Bool { DictationPermissions.isAsking }
+
     public var hasChosen: Bool { UserDefaults.standard.object(forKey: Self.enabledKey) != nil }
 
     public init(inbox: Inbox) {

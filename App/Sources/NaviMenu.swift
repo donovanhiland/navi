@@ -59,11 +59,23 @@ final class NaviMenu: NSObject, NSMenuDelegate {
             menu.addItem(item("Close Pinned Shots") { capture.closeAllPins() })
         }
         menu.addItem(.separator())
+        if app.updates.isWaiting { menu.addItem(restartToUpdateItem()) }
         menu.addItem(item("Settings…", key: ",", .command) { [app] in app.showSettings() })
         let usage = item("Usage…", key: ",", [.command, .option]) { [app] in app.showSettings(page: .usage) }
         usage.isAlternate = true
         menu.addItem(usage)
         menu.addItem(item("Quit Navi", key: "q", .command) { NSApp.terminate(nil) })
+    }
+
+    private func restartToUpdateItem() -> NSMenuItem {
+        let title = "Restart to Update"
+        guard let reason = app.updates.workHold?.reason else {
+            return item(title) { [app] in app.updates.restartToUpdate() }
+        }
+        let held = NSMenuItem(title: title, action: nil, keyEquivalent: "")
+        held.subtitle = reason
+        held.isEnabled = false
+        return held
     }
 
     private func captureSubmenu(ownsKeys: Bool) -> NSMenuItem {

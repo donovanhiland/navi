@@ -64,6 +64,8 @@ final class SettingsModel {
     var changeHistoryShortcut: @MainActor () -> Void = {}
     var clearHistory: @MainActor () -> Void = {}
     var checkForUpdates: @MainActor () -> Void = {}
+    var isUpdateWaiting: @MainActor () -> Bool = { false }
+    var restartToUpdate: @MainActor () -> Void = {}
     var usageSharing: [Toggle] = []
     var fetchUsage: @MainActor () async throws -> UsageSummary = { throw URLError(.cancelled) }
     var showsUsage = false
@@ -443,12 +445,21 @@ private struct PermissionsPage: View {
 private struct AboutPage: View {
     let model: SettingsModel
 
+    private var isUpdateWaiting: Bool {
+        _ = model.revision
+        return model.isUpdateWaiting()
+    }
+
     var body: some View {
         Form {
             Section {
                 LabeledContent("Version", value: Self.version)
                 LabeledContent("Updates") {
-                    Button("Check Now", action: model.checkForUpdates)
+                    if isUpdateWaiting {
+                        Button("Restart to Update", action: model.restartToUpdate)
+                    } else {
+                        Button("Check Now", action: model.checkForUpdates)
+                    }
                 }
             }
             Section {

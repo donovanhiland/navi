@@ -48,6 +48,10 @@ public final class ClipboardFeature {
         Task { @MainActor [weak self] in self?.panel.prepare() }
     }
 
+    public var isPanelOpen: Bool { panel.isVisible }
+
+    public var isSaving: Bool { watcher.isSaving }
+
     public func showPanel() {
         if !panel.isVisible { openPanel() }
     }

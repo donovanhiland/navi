@@ -81,6 +81,8 @@ final class ClipboardWatcher {
         inbox.savePasteboard(for: item.id) { try ClipboardSnapshot.encode(snapshot) }
     }
 
+    var isSaving: Bool { !encodings.isEmpty }
+
     func waitForIdle() async {
         while let (_, task) = encodings.first {
             await task.value

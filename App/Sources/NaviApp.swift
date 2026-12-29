@@ -4,7 +4,6 @@ import NaviClipboard
 import NaviCore
 import NaviDictation
 import NaviRecording
-import Sparkle
 import SwiftUI
 import os
 
@@ -23,11 +22,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     lazy var clipboard = ClipboardFeature(inbox: inbox)
     lazy var capture = CaptureFeature(inbox: inbox)
     let recording = RecordingFeature()
-    #if DEBUG
-    let updater = SPUStandardUpdaterController(startingUpdater: false, updaterDelegate: nil, userDriverDelegate: nil)
-    #else
-    let updater = SPUStandardUpdaterController(startingUpdater: true, updaterDelegate: nil, userDriverDelegate: nil)
-    #endif
+    let updates = AppUpdates()
     lazy var dictation = DictationFeature(inbox: inbox)
     let telemetry = Telemetry()
     private let historyStore = ShortcutStore.history(defaults: .standard)
@@ -62,6 +57,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         if !CaptureFeature.hasScreenAccess { CaptureFeature.requestScreenAccess(openSettings: false) }
+        updates.holds = { [weak self] in self?.updateHolds ?? [.unknown] }
+        updates.onProblem = { CaptureFeature.showMessage($0) }
         clipboard.start()
         clipboard.onAnnotate = { [weak self] item in self?.capture.annotate(inboxID: item.id) }
         clipboard.dictationAction = { [weak self] historyID in
@@ -123,6 +120,38 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         panel.center()
         NSApp.activate()
         panel.makeKeyAndOrderFront(nil)
+    }
+
+    private var updateHolds: [UpdateHold] {
+        let checks: [(UpdateHold, Bool)] = [
+            (.recording, recording.isBusy),
+            (.dictation, dictation.isBusy),
+            (.editing, capture.isEditing || RecordingFeature.isTrimming || !traceNotePanels.isEmpty),
+            (.capture, capture.isCapturing),
+            (.saving, capture.isSaving || clipboard.isSaving || dictation.isSavingTrace || inbox.isSaving),
+            (.question, asksSomething),
+            (.window, clipboard.isPanelOpen || hasOpenWindow),
+            (.card, capture.hasCards || dictation.showsPasteCard),
+            (.pin, capture.hasPins),
+            (.model, DictationFeature.isLoadingModel),
+        ]
+        return checks.filter(\.1).map(\.0)
+    }
+
+    private var asksSomething: Bool {
+        let asksAtLaunch = !dictation.hasChosen || !telemetry.hasAsked || capture.settings.useNaviScreenshotKeys == nil
+            || !CaptureFeature.hasScreenAccess || !ClipboardFeature.hasAccessibility
+        return asksAtLaunch || NSApp.modalWindow != nil || DictationFeature.isAskingPermission
+    }
+
+    private var hasOpenWindow: Bool {
+        NSApp.keyWindow != nil || NSApp.windows.contains {
+            $0.styleMask.contains(.titled) && ($0.isVisible || $0.isMiniaturized)
+        }
+    }
+
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        updates.shouldTerminate()
     }
 
     func applicationWillTerminate(_ notification: Notification) {

@@ -29,6 +29,17 @@ final class InboxTests {
         #expect(inbox.items.map(\.text) == ["two", "one"])
     }
 
+    @Test func isSavingUntilTheHistoryIsOnDisk() {
+        let hold = DispatchSemaphore(value: 0)
+        let inbox = make(directory: directory, beforeDeleting: { hold.wait() })
+        #expect(!inbox.isSaving)
+        inbox.add(text: "one", now: start)
+        #expect(inbox.isSaving)
+        hold.signal()
+        inbox.flush()
+        #expect(!inbox.isSaving)
+    }
+
     @Test func blankTextIsIgnored() {
         let inbox = make(directory: directory)
         #expect(inbox.add(text: "  \n ") == nil)

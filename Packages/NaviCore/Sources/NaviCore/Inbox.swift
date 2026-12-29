@@ -45,6 +45,8 @@ public final class Inbox {
         warmSearch(items)
     }
 
+    public var isSaving: Bool { writer.isSaving || pasteboards.isSaving }
+
     public func flush() {
         resolvePendingHashes()
         pasteboards.flush()

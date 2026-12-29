@@ -32,9 +32,9 @@ final class LiveDictation: Sendable {
 
     init(
         onPartial: PartialHandler? = nil, formatting: DictationFormatting = .all,
-        trace: DictationTraceRecorder? = nil, recognize: Recognition? = nil
+        trace: DictationTraceRecorder? = nil, model: TextCleaner.CleanupModel? = nil, recognize: Recognition? = nil
     ) {
-        cleaner = SentenceCleaner(cleaner: TextCleaner(formatting: formatting), timed: trace != nil)
+        cleaner = SentenceCleaner(cleaner: TextCleaner(formatting: formatting), timed: trace != nil, model: model)
         self.onPartial = onPartial
         self.trace = trace
         self.recognize = recognize
@@ -123,6 +123,7 @@ final class LiveDictation: Sendable {
     private func runPasses() async {
         var lastPass: Double = 0
         var lastPassSound: Double = -1
+        var cleanedThrough: Double = -1
         while !Task.isCancelled {
             try? await Task.sleep(for: .milliseconds(100))
             let snapshot = state.withLockUnchecked { $0 }
@@ -130,7 +131,17 @@ final class LiveDictation: Sendable {
             let onTimer = snapshot.seconds - lastPass >= Self.passInterval && afterCut >= Self.minimumPassAudio
             let wentQuiet = snapshot.seconds - snapshot.lastSound >= Self.quietForPass
                 && snapshot.lastSound > lastPassSound && snapshot.lastSound > 0
-            guard onTimer || wentQuiet else { continue }
+            guard onTimer || wentQuiet else {
+                if let rest = snapshot.rest, rest.end > cleanedThrough, snapshot.lastSound <= rest.end,
+                   snapshot.seconds - snapshot.lastSound >= Self.quietForPass {
+                    cleanedThrough = rest.end
+                    for sentence in rest.sentences {
+                        guard !Task.isCancelled else { return }
+                        await cleaner.prepare(sentence)
+                    }
+                }
+                continue
+            }
             lastPass = snapshot.seconds
             lastPassSound = snapshot.lastSound
             do {

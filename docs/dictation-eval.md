@@ -276,11 +276,11 @@ at invocation. Never persist, print or pass keys as arguments.
 ## Agent review
 
 The `review-dictations` skill is the light path until the auditor exists. A maintainer's own coding
-agent reads their `trace.json` files through a digest, never the audio, and suggests at most three
-fixes. The agent's model provider sees the dictated text, so each person starts or schedules it for
-themselves, on the Mac that holds the traces. That choice covers scheduled runs of this skill only.
-The auditor's rule against unattended upload stays. Reports go in `DictationEval/Reports/` beside the
-auditor's, and nothing dictated leaves that folder for this repository.
+agent reads their `trace.json` files through a digest, not the audio, and suggests fixes. It reads
+bundles from any platform. The agent's model provider sees the dictated text, so each person runs it
+for themselves, on their own dictations. The auditor's rule against unattended upload stays. Reports go
+in `DictationEval/Reports/` beside the auditor's, and nothing dictated leaves that folder for this
+repository.
 
 ## Golden audio and scorecard
 

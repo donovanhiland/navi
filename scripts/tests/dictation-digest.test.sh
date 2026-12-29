@@ -22,6 +22,7 @@ test_prints_each_stage_and_no_private_context() {
   assert_eq yes "$(has "$out" "vocabulary: CedarKit is ready. Open the trunk.")" "vocabulary"
   assert_eq yes "$(has "$out" "final: CedarKit is ready. Open the trail map.")" "final"
   assert_eq yes "$(has "$out" "wait: 300 ms after release (210 for quiet, 90 for text)")" "wait"
+  assert_eq yes "$(has "$out" "Navi 0.1.0 (macos)")" "platform"
   assert_eq no "$(has "$out" "Example Editor")" "no app name"
 }
 
@@ -36,13 +37,9 @@ test_marked_dictations_are_not_read_again() {
   assert_eq yes "$(has "$out" "1 to review, 2 saved.")" "only the newer one"
   assert_eq yes "$(has "$out" "--mark 2026-12-20T23:00:01.000Z")" "next mark"
   digest --mark 2026-12-20T23:00:01.000Z >/dev/null
-  assert_eq "Too few: 0 to review, 2 saved." "$(digest)" "nothing left"
+  assert_eq "Nothing new to review, 2 saved." "$(digest)" "nothing left"
   assert_eq yes "$(has "$(digest --last 2)" "2 to review, 2 saved.")" "last ignores the mark"
   rm -r "$work/eval"
-}
-
-test_below_the_minimum_prints_no_text() {
-  assert_eq "Too few: 2 to review, 2 saved." "$(digest --min 20)" "minimum"
 }
 
 test_bad_input() {

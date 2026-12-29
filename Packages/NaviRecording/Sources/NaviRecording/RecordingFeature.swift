@@ -54,6 +54,7 @@ public final class RecordingFeature {
         closeBar()
         bubble.hide()
         guard let bar = RecordBarController(region: region, options: options) else {
+            state = .idle
             onError?(RecordingError.noDisplay)
             return
         }

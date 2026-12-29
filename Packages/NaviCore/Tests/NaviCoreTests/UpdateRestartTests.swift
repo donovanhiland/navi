@@ -5,11 +5,12 @@ import Testing
 private final class Updates {
     private(set) var state = UpdateRestart()
 
-    init(waiting version: String? = "1.0.1") {
-        if let version { state.updateIsWaiting(version: version) }
+    init(waiting: Bool = true) {
+        if waiting { state.updateIsWaiting() }
     }
 
-    func replace(with version: String) { state.updateIsWaiting(version: version) }
+    func replace() { state.updateIsWaiting() }
+    func start() { state.installIsStarting() }
     func fail() { state.updateIsGone() }
     func idleCheck(_ status: UpdateRestart.Status) -> Bool { state.installsWhenIdle(status) }
     func choose(_ status: UpdateRestart.Status) -> Bool { state.installsForPerson(status) }
@@ -29,7 +30,7 @@ struct UpdateRestartTests {
     }
 
     @Test func nothingHappensUntilAnUpdateWaits() {
-        let updates = Updates(waiting: nil)
+        let updates = Updates(waiting: false)
         #expect(!updates.state.isWaiting)
         #expect(!updates.installs(after: status(), status()))
         #expect(!updates.choose(status()))
@@ -108,6 +109,21 @@ struct UpdateRestartTests {
         #expect(updates.allowsQuit(status([.card], idle: 0)))
     }
 
+    @Test func anInstallFromSparklesOwnWindowWaitsForWorkToo() {
+        let updates = Updates(waiting: false)
+        updates.start()
+        #expect(!updates.allowsQuit(status([.recording], idle: 0)))
+        #expect(!updates.allowsQuit(status([.saving], idle: 0)))
+        #expect(updates.allowsQuit(status([.window], idle: 0)))
+    }
+
+    @Test func aStartingInstallKeepsTheIdleRules() {
+        let updates = Updates()
+        #expect(updates.installs(after: status(), status()))
+        updates.start()
+        #expect(!updates.allowsQuit(status([.card])))
+    }
+
     @Test func anOrdinaryQuitIsNeverStopped() {
         let updates = Updates()
         #expect(updates.allowsQuit(status([.recording], idle: 0)))
@@ -115,10 +131,10 @@ struct UpdateRestartTests {
     }
 
     @Test func aNewerUpdateReplacesTheWaitingOneAndStartsTheCountAgain() {
-        let updates = Updates(waiting: "1.0.1")
+        let updates = Updates()
         _ = updates.idleCheck(status())
-        updates.replace(with: "1.0.2")
-        #expect(updates.state.waitingVersion == "1.0.2")
+        updates.replace()
+        #expect(updates.state.isWaiting)
         #expect(!updates.idleCheck(status()))
         #expect(updates.idleCheck(status()))
     }

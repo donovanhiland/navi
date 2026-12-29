@@ -55,17 +55,21 @@ final class AppUpdates: NSObject, SPUUpdaterDelegate {
         immediateInstallationBlock immediateInstallHandler: @escaping () -> Void
     ) -> Bool {
         logger.info("Update \(item.displayVersionString, privacy: .public) is waiting")
-        restart.updateIsWaiting(version: item.displayVersionString)
+        restart.updateIsWaiting()
         install = immediateInstallHandler
         watchForIdle()
         return true
+    }
+
+    func updater(_ updater: SPUUpdater, willInstallUpdate item: SUAppcastItem) {
+        restart.installIsStarting()
     }
 
     func updater(_ updater: SPUUpdater, didFinishUpdateCycleFor updateCheck: SPUUpdateCheck, error: (any Error)?) {
         idleChecks?.cancel()
         idleChecks = nil
         install = nil
-        if restart.personAsked { onProblem("Navi could not install the update") }
+        if restart.isWaiting, restart.personAsked { onProblem("Navi could not install the update") }
         restart.updateIsGone()
     }
 

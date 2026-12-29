@@ -52,19 +52,17 @@ public struct UpdateRestart: Sendable {
     public static let idleNeeded: TimeInterval = 5 * 60
     public static let checkInterval: Duration = .seconds(60)
 
-    public private(set) var waitingVersion: String?
+    public private(set) var isWaiting = false
     private var secondsAsleepWhenQuiet: TimeInterval?
     private var trigger: Trigger?
 
     public init() {}
 
-    public var isWaiting: Bool { waitingVersion != nil }
-
     public var personAsked: Bool { trigger == .person }
 
-    public mutating func updateIsWaiting(version: String) {
+    public mutating func updateIsWaiting() {
         self = UpdateRestart()
-        waitingVersion = version
+        isWaiting = true
     }
 
     public mutating func updateIsGone() { self = UpdateRestart() }
@@ -87,6 +85,10 @@ public struct UpdateRestart: Sendable {
         return true
     }
 
+    public mutating func installIsStarting() {
+        if trigger == nil { trigger = .person }
+    }
+
     public mutating func allowsQuit(_ status: Status) -> Bool {
         let allowed = switch trigger {
         case .idle: status.isQuiet
@@ -94,7 +96,7 @@ public struct UpdateRestart: Sendable {
         case nil: true
         }
         if !allowed {
-            trigger = nil
+            if trigger == .idle { trigger = nil }
             secondsAsleepWhenQuiet = nil
         }
         return allowed

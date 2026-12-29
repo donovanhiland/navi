@@ -739,7 +739,9 @@ so Navi takes over the install (`willInstallUpdateOnQuit` returns true):
   but is dimmed with the reason while work would be lost (`UpdateHold.losesWork`).
 - Sparkle's installer sends the quit, so `applicationWillTerminate` runs as usual.
   `applicationShouldTerminate` checks once more and refuses that quit if Navi became busy.
-  It never refuses the user's own Quit, a log out, or a shutdown.
+  That holds for an install from Sparkle's own window too. It never refuses the user's own Quit,
+  a log out, or a shutdown. After a refused quit Sparkle still means to reopen Navi, so the next
+  Quit installs the update and opens Navi once more. Sparkle has no public call to change that.
 
 The app icon is drawn by `scripts/make-icon.swift` into
 `App/Assets.xcassets/AppIcon.appiconset`. The iPhone icon is the same drawing,

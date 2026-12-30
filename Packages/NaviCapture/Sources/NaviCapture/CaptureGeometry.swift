@@ -104,12 +104,14 @@ public enum CaptureGeometry {
         return CGPoint(x: snap(point.x, to: xs, tolerance: tolerance), y: snap(point.y, to: ys, tolerance: tolerance))
     }
 
-    public static func fileName(for date: Date, fileExtension: String, timeZone: TimeZone = .current) -> String {
+    public static func fileName(
+        for date: Date, fileExtension: String, suffix: String = "", timeZone: TimeZone = .current
+    ) -> String {
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_US_POSIX")
         formatter.timeZone = timeZone
         formatter.dateFormat = "yyyy-MM-dd 'at' HH.mm.ss"
-        return "Navi \(formatter.string(from: date)).\(fileExtension)"
+        return "Navi \(formatter.string(from: date))\(suffix).\(fileExtension)"
     }
 
     public static func uniqueURL(in folder: URL, name: String, exists: (URL) -> Bool) -> URL {

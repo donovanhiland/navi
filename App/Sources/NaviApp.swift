@@ -232,10 +232,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func wireRecording() {
         recording.onError = { CaptureFeature.showMessage($0.localizedDescription) }
-        capture.videoTools = VideoTools(
+        var tools = VideoTools(
             trim: { [recording] url in await recording.trim(url) },
             makeGIF: { url in try await RecordingFeature.makeGIF(from: url) }
         )
+        if RecordingFeature.canMakeSmallFiles {
+            tools.makeSmallFile = { url, onProgress in
+                try await RecordingFeature.makeSmallFile(from: url, onProgress: onProgress)
+            }
+        }
+        capture.videoTools = tools
         capture.onRecordRequest = { [weak self] region in
             guard let self else { return }
             let target: RecordingRegion = switch region {

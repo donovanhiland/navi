@@ -32,7 +32,11 @@ targets:
   Navi:
     type: application
     platform: macOS
-    sources: [App/Sources, App/Assets.xcassets]
+    sources:
+      - App/Sources
+      - App/Assets.xcassets
+      - path: Packages/NaviRecording/Vendor/SVT-AV1-LICENSE.md
+        buildPhase: resources
     dependencies:
       - package: NaviCore
       - package: NaviClipboard

@@ -7,7 +7,8 @@ let package = Package(
     products: [.library(name: "NaviRecording", targets: ["NaviRecording"])],
     dependencies: [.package(path: "../NaviCore")],
     targets: [
-        .target(name: "NaviRecording", dependencies: ["NaviCore"]),
+        .target(name: "NaviRecording", dependencies: ["NaviCore", "SvtAv1Enc"]),
+        .binaryTarget(name: "SvtAv1Enc", path: "Vendor/SvtAv1Enc.xcframework"),
         .testTarget(name: "NaviRecordingTests", dependencies: ["NaviRecording"]),
     ]
 )

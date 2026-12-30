@@ -33,10 +33,17 @@ public enum CaptureRegion: Sendable {
 public struct VideoTools {
     public var trim: @MainActor (URL) async -> URL?
     public var makeGIF: @MainActor (URL) async throws -> URL
+    public var makeSmallFile: SmallFileMaker?
 
-    public init(trim: @escaping @MainActor (URL) async -> URL?, makeGIF: @escaping @MainActor (URL) async throws -> URL) {
+    public typealias SmallFileMaker = @MainActor (URL, @escaping @Sendable (Double) -> Void) async throws -> URL
+
+    public init(
+        trim: @escaping @MainActor (URL) async -> URL?, makeGIF: @escaping @MainActor (URL) async throws -> URL,
+        makeSmallFile: SmallFileMaker? = nil
+    ) {
         self.trim = trim
         self.makeGIF = makeGIF
+        self.makeSmallFile = makeSmallFile
     }
 }
 
@@ -47,7 +54,7 @@ public final class CaptureFeature {
     public var videoTools: VideoTools?
 
     private let inbox: Inbox
-    private let cards = CardStack()
+    let cards = CardStack()
     private let pins = PinBoard()
     private var session: SelectionSession?
     private let windowPrefetch = WindowPrefetch()
@@ -75,7 +82,8 @@ public final class CaptureFeature {
             copyText: { [weak self] in self?.copyText(from: $0) },
             background: { [weak self] in self?.openBackground($0) },
             trim: { [weak self] in self?.trim($0) },
-            setGIF: { [weak self] in self?.setGIF($0, $1) }
+            setFormat: { [weak self] in self?.setFormat($0, $1) },
+            makesSmallFiles: { [weak self] in self?.videoTools?.makeSmallFile != nil }
         )
         if Self.hasScreenAccess { ScreenGrabber.prewarm() }
         TextRecognizer.prewarmIfNeeded()
@@ -172,7 +180,7 @@ public final class CaptureFeature {
             let image = shot?.nsImage ?? NSImage(size: size)
             let png = shot?.png() ?? Data()
             if let id = item?.id, !png.isEmpty { try? png.write(to: inbox.previewURL(for: id), options: .atomic) }
-            let video = Card.VideoInfo(mp4: videoURL, gif: isGIF ? url : nil, showsGIF: isGIF, duration: duration)
+            let video = Card.VideoInfo(mp4: videoURL, gif: isGIF ? url : nil, format: isGIF ? .gif : .mp4, duration: duration)
             do {
                 let card = try Card(inboxID: item?.id, image: image, png: png, createdAt: .now, video: video)
                 cards.show(card, on: NSScreen.underMouse)
@@ -511,7 +519,7 @@ public final class CaptureFeature {
             case .copy:
                 break
             case .save:
-                let written = saveToFolder(createdAt: createdAt, fileExtension: "png") {
+                let written = saveToFolder(name: CaptureGeometry.fileName(for: createdAt, fileExtension: "png")) {
                     try encoded.flat.write(to: $0, options: .atomic)
                 }
                 if written != nil { Toast.show("Saved to \(settings.saveFolder.lastPathComponent)", on: screen) }
@@ -590,7 +598,8 @@ public final class CaptureFeature {
             if thenClose { cards.close(card) }
             return saved
         }
-        guard let url = saveToFolder(createdAt: card.createdAt, fileExtension: card.fileExtension, write: {
+        let name = CaptureGeometry.fileName(for: card.createdAt, fileExtension: card.fileExtension, suffix: card.fileSuffix)
+        guard let url = saveToFolder(name: name, write: {
             try FileManager.default.copyItem(at: card.dragURL, to: $0)
         }) else { return nil }
         card.savedURL = url
@@ -598,11 +607,9 @@ public final class CaptureFeature {
         return url
     }
 
-    private func saveToFolder(createdAt: Date, fileExtension: String, write: (URL) throws -> Void) -> URL? {
+    private func saveToFolder(name: String, write: (URL) throws -> Void) -> URL? {
         let folder = settings.saveFolder
-        let url = CaptureGeometry.uniqueURL(
-            in: folder, name: CaptureGeometry.fileName(for: createdAt, fileExtension: fileExtension)
-        ) { FileManager.default.fileExists(atPath: $0.path) }
+        let url = CaptureGeometry.uniqueURL(in: folder, name: name) { FileManager.default.fileExists(atPath: $0.path) }
         do {
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
             try write(url)
@@ -695,38 +702,90 @@ public final class CaptureFeature {
         guard var video = card.video, let tools = videoTools else { return }
         track(Task {
             guard let trimmed = await tools.trim(video.mp4) else { return }
+            card.cancelSmallFile()
+            let wanted = card.video?.format ?? video.format
             video.mp4 = trimmed
+            video.small = nil
+            video.gif = nil
+            video.format = .mp4
             video.duration = (try? await AVURLAsset(url: trimmed).load(.duration).seconds) ?? video.duration
-            if video.showsGIF {
-                video.gif = try? await tools.makeGIF(trimmed)
-                if video.gif == nil { video.showsGIF = false }
-            } else {
-                video.gif = nil
+            if wanted == .gif, let gif = try? await tools.makeGIF(trimmed) {
+                video.gif = gif
+                video.format = .gif
             }
             card.update(video: video)
             if let id = card.inboxID { await inbox.updateFile(id, fileAt: trimmed) }
+            if wanted == .small { makeSmallFile(card) }
         })
     }
 
-    private func setGIF(_ card: Card, _ gif: Bool) {
-        guard var video = card.video, video.showsGIF != gif else { return }
-        if !gif || video.gif != nil {
-            video.showsGIF = gif
-            card.update(video: video)
-            return
+    private func setFormat(_ card: Card, _ format: Card.VideoFormat) {
+        guard var video = card.video else { return }
+        if card.smallFileProgress != nil {
+            card.cancelSmallFile()
+            if format == .small { return }
         }
-        guard let tools = videoTools else { return }
+        guard video.format != format else { return }
+        let isReady = switch format {
+        case .mp4: true
+        case .gif: video.gif != nil
+        case .small: video.small != nil
+        }
+        if isReady {
+            video.format = format
+            card.update(video: video)
+        } else if format == .gif {
+            makeGIF(card)
+        } else {
+            makeSmallFile(card)
+        }
+    }
+
+    private func makeGIF(_ card: Card) {
+        guard let source = card.video?.mp4, let tools = videoTools else { return }
         Toast.show("Making a GIF…")
         track(Task {
             do {
-                video.gif = try await tools.makeGIF(video.mp4)
-                video.showsGIF = true
+                let gif = try await tools.makeGIF(source)
+                guard var video = card.video, video.mp4 == source else { return }
+                video.gif = gif
+                video.format = .gif
                 card.update(video: video)
                 Toast.show("GIF ready. It has no sound and loops.")
             } catch {
                 Toast.show("Could not make the GIF")
             }
         })
+    }
+
+    private func makeSmallFile(_ card: Card) {
+        guard let source = card.video?.mp4, let make = videoTools?.makeSmallFile else { return }
+        card.smallFileProgress = 0
+        let task = Task {
+            do {
+                let small = try await make(source) { progress in
+                    Task { @MainActor in
+                        guard let shown = card.smallFileProgress, progress - shown >= 0.01 else { return }
+                        card.smallFileProgress = progress
+                    }
+                }
+                guard !Task.isCancelled, var video = card.video, video.mp4 == source else { return }
+                card.smallFileProgress = nil
+                card.smallFileTask = nil
+                video.small = small
+                video.format = .small
+                card.update(video: video)
+                Toast.show(await SmallFileText.ready(from: source, to: small))
+            } catch {
+                guard !Task.isCancelled else { return }
+                card.smallFileProgress = nil
+                card.smallFileTask = nil
+                logger.error("Could not make the small file: \(error.localizedDescription, privacy: .public)")
+                Toast.show(error.localizedDescription)
+            }
+        }
+        card.smallFileTask = task
+        track(task)
     }
 
     private func pin(_ card: Card) {

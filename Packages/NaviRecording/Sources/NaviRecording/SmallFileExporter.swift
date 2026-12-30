@@ -1,6 +1,5 @@
 import AVFoundation
 import os
-import VideoToolbox
 
 enum SmallFileExporter {
     static var isAvailable: Bool {
@@ -10,8 +9,6 @@ enum SmallFileExporter {
         false
         #endif
     }
-
-    static let playsHere = VTIsHardwareDecodeSupported(kCMVideoCodecType_AV1)
 
     static func outputURL(for source: URL) -> URL {
         let name = source.deletingPathExtension().lastPathComponent

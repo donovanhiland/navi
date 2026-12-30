@@ -775,7 +775,7 @@ public final class CaptureFeature {
                 video.small = small
                 video.format = .small
                 card.update(video: video)
-                Toast.show(SmallFileText.ready(from: source, to: small))
+                Toast.show(await SmallFileText.ready(from: source, to: small))
             } catch {
                 guard !Task.isCancelled else { return }
                 card.smallFileProgress = nil

@@ -2,6 +2,7 @@ import AVFoundation
 import CoreVideo
 import os
 import Testing
+import VideoToolbox
 @testable import NaviRecording
 
 @Suite("Small file", .serialized, .enabled(if: SmallFileExporter.isAvailable))
@@ -11,6 +12,18 @@ struct SmallFileTests {
         AVVideoTransferFunctionKey: AVVideoTransferFunction_ITU_R_709_2,
         AVVideoYCbCrMatrixKey: AVVideoYCbCrMatrix_ITU_R_709_2,
     ]
+
+    private static let hasDecoder: Bool = {
+        let header = Data([0x0A, 0x0F, 0x02, 0, 0, 0x62, 0x77, 0x57, 0x9F, 0xEA, 0xC0, 0x2F, 0x81, 0x01, 0x0D, 0x01, 0x04])
+        guard let format = try? AV1Format.description(header: header, width: 3024, height: 1964, color: [:]) else { return false }
+        var session: VTDecompressionSession?
+        let status = VTDecompressionSessionCreate(
+            allocator: nil, formatDescription: format, decoderSpecification: nil, imageBufferAttributes: nil,
+            outputCallback: nil, decompressionSessionOut: &session
+        )
+        session.map(VTDecompressionSessionInvalidate)
+        return status == noErr
+    }()
 
     private func makeVideo(
         times: [Double], length: Double, width: Int = 640, height: Int = 400, sound: Bool = false, color: [String: String]? = tagged
@@ -156,7 +169,23 @@ struct SmallFileTests {
         #expect(abs(try await AVURLAsset(url: small).load(.duration).seconds - 16) < 0.05)
     }
 
-    @Test(.enabled(if: SmallFileExporter.playsHere), arguments: [true, false])
+    @Test(arguments: [true, false])
+    func keepsTheColorTags(isTagged: Bool) async throws {
+        let source = try await makeVideo(times: [0, 0.1], length: 0.2, color: isTagged ? Self.tagged : nil)
+        let small = try await SmallFileExporter.makeSmallFile(from: source) { _ in }
+        defer { for url in [source, small] { try? FileManager.default.removeItem(at: url) } }
+        let (before, after) = (try await colorTags(source), try await colorTags(small))
+        #expect(before == after)
+        #expect(!isTagged || after == [1, 1, 1])
+    }
+
+    private func colorTags(_ url: URL) async throws -> [Int32] {
+        let track = try #require(try await AVURLAsset(url: url).loadTracks(withMediaType: .video).first)
+        let tags = VideoColorTags(try await track.load(.formatDescriptions).first)
+        return [tags.primaries, tags.transfer, tags.matrix]
+    }
+
+    @Test(.enabled(if: hasDecoder), arguments: [true, false])
     func colorsPlayLikeTheOriginal(isTagged: Bool) async throws {
         let source = try await makeVideo(times: (0 ..< 30).map { Double($0) / 30 }, length: 1, color: isTagged ? Self.tagged : nil)
         let small = try await SmallFileExporter.makeSmallFile(from: source) { _ in }

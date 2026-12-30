@@ -1,4 +1,5 @@
 import AppKit
+import AVFoundation
 import SwiftUI
 import Testing
 
@@ -50,6 +51,36 @@ struct SmallFileCardTests {
         #expect(SmallFileText.ready(before: 8_358_000, after: 1_762_000, playsHere: true) == "Small file ready: 1.8 MB instead of 8.4 MB")
         #expect(SmallFileText.ready(before: 120_400_000, after: 42_000, playsHere: false)
             == "Small file ready: 42 KB instead of 120 MB. This Mac cannot play it.")
+    }
+
+    @Test func whetherItPlaysIsReadFromTheFile() async throws {
+        let url = FileManager.default.temporaryDirectory.appending(path: "navi-plays-\(UUID().uuidString).mp4")
+        defer { try? FileManager.default.removeItem(at: url) }
+        try Data("not a video".utf8).write(to: url)
+        #expect(await SmallFileText.plays(url) == false)
+        #expect(await SmallFileText.ready(from: url, to: url).hasSuffix("This Mac cannot play it."))
+        try FileManager.default.removeItem(at: url)
+        try await writeVideo(to: url)
+        #expect(await SmallFileText.plays(url))
+        #expect(await !SmallFileText.ready(from: url, to: url).contains("cannot play"))
+    }
+
+    private func writeVideo(to url: URL) async throws {
+        let writer = try AVAssetWriter(outputURL: url, fileType: .mp4)
+        let input = AVAssetWriterInput(mediaType: .video, outputSettings: [
+            AVVideoCodecKey: AVVideoCodecType.h264, AVVideoWidthKey: 320, AVVideoHeightKey: 240,
+        ])
+        let adaptor = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: input)
+        writer.add(input)
+        try #require(writer.startWriting())
+        writer.startSession(atSourceTime: .zero)
+        var pixels: CVPixelBuffer?
+        CVPixelBufferCreate(nil, 320, 240, kCVPixelFormatType_32BGRA, nil, &pixels)
+        #expect(adaptor.append(try #require(pixels), withPresentationTime: .zero))
+        input.markAsFinished()
+        writer.endSession(atSourceTime: CMTime(value: 1, timescale: 10))
+        await writer.finishWriting()
+        try #require(writer.status == .completed)
     }
 
     @Test(.enabled(if: ProcessInfo.processInfo.environment["NAVI_SNAPSHOTS"] != nil))

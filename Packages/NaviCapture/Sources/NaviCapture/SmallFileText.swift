@@ -1,10 +1,13 @@
-import Foundation
-import VideoToolbox
+import AVFoundation
 
 enum SmallFileText {
-    static func ready(from source: URL, to small: URL) -> String {
+    static func ready(from source: URL, to small: URL) async -> String {
         guard let before = bytes(source), let after = bytes(small) else { return "Small file ready" }
-        return ready(before: before, after: after, playsHere: VTIsHardwareDecodeSupported(kCMVideoCodecType_AV1))
+        return ready(before: before, after: after, playsHere: await plays(small))
+    }
+
+    static func plays(_ url: URL) async -> Bool {
+        (try? await AVAssetImageGenerator(asset: AVURLAsset(url: url)).image(at: .zero)) != nil
     }
 
     static func ready(before: Int, after: Int, playsHere: Bool) -> String {

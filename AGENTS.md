@@ -426,7 +426,8 @@ video editor.
   copy of the recording for sharing, at its full size and frame rate, with the sound copied as it is.
   The original and the history item stay H.264, because Macs before M3 and iPhones before 15 Pro have no AV1 decoder. The card always says so
   ("May not play on older Macs and iPhones") while the mouse is on the button, while the file is made, and while it is
-  selected; keep that warning. The button shows the percent, and a second press or closing the card stops it.
+  selected; keep that warning. When it is ready, Navi reads one frame back to see if this Mac plays it, and says so when it
+  does not (`SmallFileText.plays`; `VTIsHardwareDecodeSupported` said yes on a Mac with no decoder). The button shows the percent, and a second press or closing the card stops it.
   Copy, Save, and drag then use the small file, named `… small.mp4`. Trim makes it again. It is hidden on Intel.
   The encoder is SVT-AV1 (BSD), a prebuilt library in `Packages/NaviRecording/Vendor`, built from a pinned
   commit by `scripts/build-svt-av1.sh`; its license ships in the app. Settings: preset 8, CRF 40, screen tools on.

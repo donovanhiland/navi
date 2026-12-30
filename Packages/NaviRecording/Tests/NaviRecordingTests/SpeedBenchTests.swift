@@ -253,7 +253,7 @@ struct SpeedBench {
         reader.add(output)
         reader.startReading()
         var count = 0
-        while output.copyNextSampleBuffer() != nil { count += 1 }
+        while let sample = output.copyNextSampleBuffer() { count += sample.dataBuffer == nil ? 0 : sample.numSamples }
         return count
     }
 
@@ -359,13 +359,13 @@ struct SpeedBench {
                 computerAudio: false, microphone: false
             )
             let initDone = ContinuousClock.now
-            sink.handle(frames[0], of: .screen)
+            sink.queue.sync { sink.handle(frames[0], of: .screen) }
             let firstDone = ContinuousClock.now
             var perFrame: [Double] = []
             for index in 1 ..< total {
                 try await Task.sleep(until: begin + .milliseconds(index * 1000 / Self.framesPerSecond), clock: .continuous)
                 let before = ContinuousClock.now
-                sink.handle(frames[index], of: .screen)
+                sink.queue.sync { sink.handle(frames[index], of: .screen) }
                 perFrame.append(Self.milliseconds(ContinuousClock.now - before))
             }
             let allDone = ContinuousClock.now

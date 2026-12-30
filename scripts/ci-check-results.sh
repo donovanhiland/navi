@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The "Check" status: passes only when every CI job passed, or when a Mac job was skipped because
+# The "Check" status: passes only when every CI job passed, or when the Mac job was skipped because
 # the "changes" job said this pull request does not need a Mac.
 #
 #   MAC=true|false scripts/ci-check-results.sh <job>=<result>...
@@ -13,9 +13,7 @@ for entry in "$@"; do
   echo "$job: $result"
   [[ $result == success ]] && continue
   if [[ $result == skipped && ${MAC:-} == false ]]; then
-    case $job in
-      test | build | release-dry-run) continue ;;
-    esac
+    [[ $job == mac ]] && continue
   fi
   echo "$job did not pass."
   status=1

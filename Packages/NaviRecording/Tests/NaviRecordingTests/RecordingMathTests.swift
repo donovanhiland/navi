@@ -1,4 +1,5 @@
 import CoreGraphics
+import CoreMedia
 import Foundation
 import Testing
 @testable import NaviRecording
@@ -15,9 +16,18 @@ struct RecordingMathTests {
     }
 
     @Test func videoSizeShrinksPastTheLimitAndKeepsShape() {
-        let size = RecordingMath.videoPixelSize(points: CGSize(width: 2560, height: 1440), scale: 2)
+        let size = RecordingMath.videoPixelSize(points: CGSize(width: 2560, height: 1440), scale: 2, longestSide: 4096)
         #expect(size.width == 4096)
         #expect(size.height == 2304)
+    }
+
+    @Test func fiveKScreensKeepEveryPixel() {
+        let size = RecordingMath.videoPixelSize(points: CGSize(width: 2560, height: 1440), scale: 2, longestSide: 8192)
+        #expect(size.width == 5120)
+        #expect(size.height == 2880)
+        #expect(VideoSize.codec(width: 4096, height: 2304) == kCMVideoCodecType_H264)
+        #expect(VideoSize.codec(width: 4096, height: 4096) == kCMVideoCodecType_HEVC)
+        #expect(VideoSize.codec(width: 5120, height: 2880) == kCMVideoCodecType_HEVC)
     }
 
     @Test func videoSizeHasAMinimum() {

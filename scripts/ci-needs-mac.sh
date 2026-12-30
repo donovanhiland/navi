@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Decides if a pull request needs the Mac jobs in ci.yml. Reads changed paths on stdin, one per
+# Decides if a pull request needs the Mac job in ci.yml. Reads changed paths on stdin, one per
 # line, and prints mac=true or mac=false (and adds it to $GITHUB_OUTPUT on GitHub).
 #
 #   git diff --name-only --no-renames HEAD^1 HEAD | scripts/ci-needs-mac.sh

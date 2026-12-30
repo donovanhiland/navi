@@ -39,16 +39,16 @@ test_writes_github_output() {
 }
 
 test_check_passes() {
-  assert_eq 0 "$(check true changes=success test=success build=success >/dev/null; echo $?)" "all passed"
-  assert_eq 0 "$(check false changes=success test=skipped build=skipped release-dry-run=skipped telemetry=success >/dev/null; echo $?)" "Mac skipped on purpose"
+  assert_eq 0 "$(check true changes=success mac=success script-tests=success >/dev/null; echo $?)" "all passed"
+  assert_eq 0 "$(check false changes=success mac=skipped script-tests=success telemetry=success >/dev/null; echo $?)" "Mac skipped on purpose"
 }
 
 test_check_fails() {
-  assert_fails "skipped, but a Mac was needed" check true changes=success test=skipped
-  assert_fails "changes job gave no answer" check "" changes=failure test=skipped
-  assert_fails "changes job failed" check false changes=failure test=skipped
-  assert_fails "Mac job failed" check false changes=success test=failure
-  assert_fails "Mac job never got a machine" check true changes=success build=cancelled
+  assert_fails "skipped, but a Mac was needed" check true changes=success mac=skipped
+  assert_fails "changes job gave no answer" check "" changes=failure mac=skipped
+  assert_fails "changes job failed" check false changes=failure mac=skipped
+  assert_fails "Mac job failed" check false changes=success mac=failure
+  assert_fails "Mac job never got a machine" check true changes=success mac=cancelled
   assert_fails "a Linux job was skipped" check false changes=success telemetry=skipped
   assert_fails "no results" check true
 }

@@ -1,5 +1,5 @@
 # Checks every pull request and every push to main. Make "Check" the one required status check:
-# it fails when any job above it failed or was cancelled. A skipped job passes only when it is a Mac
+# it fails when any job above it failed or was cancelled. A skipped job passes only when it is the Mac
 # job and "changes" found that the pull request touches nothing a Mac builds or tests. Pushes to main
 # always run everything.
 name: CI
@@ -40,19 +40,25 @@ jobs:
             echo "mac=true" >> "$GITHUB_OUTPUT"
           fi
 
-  test:
-    name: Test packages
+  # One job, so a run waits for one Mac, not three. Each check runs even when an earlier one failed.
+  mac:
+    name: Mac checks
     needs: changes
     if: needs.changes.outputs.mac == 'true'
     runs-on: macos-26
-    timeout-minutes: 30
+    timeout-minutes: 110
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
       - name: No comments in Swift code
+        timeout-minutes: 5
         run: |
           bash scripts/tests/comments.test.sh
           swift scripts/comments.swift
       - name: Test every package
+        if: ${{ !cancelled() }}
+        timeout-minutes: 30
         run: |
           xcodebuild -version
           for package in Packages/*/; do
@@ -60,48 +66,36 @@ jobs:
             echo "› ${package}"
             (cd "$package" && ../../scripts/ci-swift-test.sh)
           done
-
-  build:
-    name: Build app
-    needs: changes
-    if: needs.changes.outputs.mac == 'true'
-    runs-on: macos-26
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install XcodeGen
+        if: ${{ !cancelled() }}
+        timeout-minutes: 10
+        run: brew install xcodegen
       - name: Build Navi Dev (Debug, unsigned)
+        if: ${{ !cancelled() }}
+        timeout-minutes: 30
         run: |
-          brew install xcodegen
           xcodegen generate
           xcodebuild -project Navi.xcodeproj -scheme Navi -configuration Debug \
             -derivedDataPath build.noindex -quiet build CODE_SIGNING_ALLOWED=NO
-
-  release-dry-run:
-    name: Release dry run
-    needs: changes
-    if: needs.changes.outputs.mac == 'true'
-    runs-on: macos-26
-    timeout-minutes: 45
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-      - name: Plan
+      - name: Plan the release dry run
         id: plan
+        if: ${{ !cancelled() }}
         run: scripts/release-plan.sh 999.0.0 "Dry run"
       - name: Archive, check the app, write and check the update feed
         # The release steps without Apple keys: ad hoc signature, no notarization, a throwaway
-        # Sparkle key, nothing published. The packages are tested in the job above.
+        # Sparkle key, nothing published. The packages are tested in the step above.
+        if: ${{ !cancelled() }}
+        timeout-minutes: 45
         env:
           MODE: dry-run
           SKIP_TESTS: "1"
           VERSION: ${{ steps.plan.outputs.version }}
           BUILD: ${{ steps.plan.outputs.build }}
           NOTES: ${{ steps.plan.outputs.notes }}
-        run: |
-          brew install xcodegen
-          scripts/ci-release.sh
+        run: scripts/ci-release.sh
       - name: Signature checker tests
+        if: ${{ !cancelled() }}
+        timeout-minutes: 10
         run: bash scripts/tests/sparkle-check.test.sh
 
   script-tests:
@@ -134,7 +128,7 @@ jobs:
   check:
     name: Check
     if: always()
-    needs: [changes, test, build, release-dry-run, script-tests, telemetry]
+    needs: [changes, mac, script-tests, telemetry]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -144,8 +138,6 @@ jobs:
         run: |
           scripts/ci-check-results.sh \
             "changes=${{ needs.changes.result }}" \
-            "test=${{ needs.test.result }}" \
-            "build=${{ needs.build.result }}" \
-            "release-dry-run=${{ needs.release-dry-run.result }}" \
+            "mac=${{ needs.mac.result }}" \
             "script-tests=${{ needs.script-tests.result }}" \
             "telemetry=${{ needs.telemetry.result }}"

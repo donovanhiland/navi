@@ -2,14 +2,14 @@ import CoreGraphics
 import Foundation
 
 enum RecordingMath {
-    static let maxVideoSide = 4096
-
-    static func videoPixelSize(points: CGSize, scale: CGFloat) -> (width: Int, height: Int) {
+    static func videoPixelSize(
+        points: CGSize, scale: CGFloat, longestSide: Int = VideoSize.longestSide
+    ) -> (width: Int, height: Int) {
         var width = max(points.width * scale, 2)
         var height = max(points.height * scale, 2)
         let longest = max(width, height)
-        if longest > CGFloat(maxVideoSide) {
-            let factor = CGFloat(maxVideoSide) / longest
+        if longest > CGFloat(longestSide) {
+            let factor = CGFloat(longestSide) / longest
             width *= factor
             height *= factor
         }

@@ -75,14 +75,7 @@ final class SmallFileJob: @unchecked Sendable {
         _ frames: AVAssetReaderTrackOutput, _ reader: AVAssetReader, _ encoder: AV1Encoder, _ isCancelled: () -> Bool,
         _ onProgress: (Double) -> Void, _ write: (AV1Encoder.Packet) throws -> Void
     ) throws {
-        while let sample = frames.copyNextSampleBuffer() {
-            if isCancelled() { throw CancellationError() }
-            guard let image = CMSampleBufferGetImageBuffer(sample) else { continue }
-            times.append(sample.presentationTimeStamp)
-            try encoder.add(image, frame: times.count - 1)
-            while let packet = try encoder.nextPacket(afterEnd: false) { try write(packet) }
-            onProgress(min(sample.presentationTimeStamp.seconds / max(duration.seconds, 0.001), 1))
-        }
+        while try autoreleasepool(invoking: { try encodeNext(frames, encoder, isCancelled, onProgress, write) }) {}
         guard reader.status != .failed, !times.isEmpty else {
             throw RecordingError.smallFileFailed(reader.error?.localizedDescription ?? "no frames could be read")
         }
@@ -91,6 +84,20 @@ final class SmallFileJob: @unchecked Sendable {
             if isCancelled() { throw CancellationError() }
             try write(packet)
         }
+    }
+
+    private func encodeNext(
+        _ frames: AVAssetReaderTrackOutput, _ encoder: AV1Encoder, _ isCancelled: () -> Bool,
+        _ onProgress: (Double) -> Void, _ write: (AV1Encoder.Packet) throws -> Void
+    ) throws -> Bool {
+        guard let sample = frames.copyNextSampleBuffer() else { return false }
+        if isCancelled() { throw CancellationError() }
+        guard let image = CMSampleBufferGetImageBuffer(sample) else { return true }
+        times.append(sample.presentationTimeStamp)
+        try encoder.add(image, frame: times.count - 1)
+        while let packet = try encoder.nextPacket(afterEnd: false) { try write(packet) }
+        onProgress(min(sample.presentationTimeStamp.seconds / max(duration.seconds, 0.001), 1))
+        return true
     }
 
     private func write(

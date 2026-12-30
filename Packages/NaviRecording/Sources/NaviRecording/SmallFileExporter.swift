@@ -33,7 +33,10 @@ enum SmallFileExporter {
         let isCancelled = OSAllocatedUnfairLock(initialState: false)
         do {
             try await withTaskCancellationHandler {
-                try await BlockingWork.run { try job.run(isCancelled: { isCancelled.withLock { $0 } }, onProgress: onProgress) }
+                try await BlockingWork.run {
+                    defer { malloc_zone_pressure_relief(nil, 0) }
+                    try autoreleasepool { try job.run(isCancelled: { isCancelled.withLock { $0 } }, onProgress: onProgress) }
+                }
             } onCancel: {
                 isCancelled.withLock { $0 = true }
             }

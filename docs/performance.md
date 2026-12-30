@@ -112,16 +112,33 @@ Apple M4 Pro, December 2026. The card's Small file button, run on finished recor
 
 | Clip | Recording | Small file | Smaller | VMAF mean | VMAF worst frame | Text (dB) |
 |---|---:|---:|---:|---|---|---|
-| Fast code scrolling, 30 fps | 8.36 MB | 1.76 MB | 79% | 98.20 → 97.36 | 95.7 → 92.7 | 36.6 → 35.5 |
-| Colored terminal text, 30 fps | 0.80 MB | 0.42 MB | 48% | 96.32 → 94.64 | 95.6 → 91.1 | 30.8 → 30.3 |
-| Still page, moving cursor, 60 fps | 0.56 MB | 0.18 MB | 67% | 96.49 → 95.79 | 96.2 → 95.8 | 40.1 → 39.6 |
-| Web page with animation, 30 fps | 0.86 MB | 0.20 MB | 77% | 97.37 → 95.78 | 96.1 → 95.2 | 42.8 → 42.2 |
-| Window dragging, 60 fps | 14.47 MB | 1.61 MB | 89% | 97.95 → 95.39 | 95.7 → 92.8 | 35.9 → 35.2 |
+| Fast code scrolling, 30 fps | 8.36 MB | 1.65 MB | 80% | 98.20 → 96.75 | 95.7 → 90.6 | 36.6 → 35.2 |
+| Colored terminal text, 30 fps | 0.80 MB | 0.43 MB | 47% | 96.32 → 93.79 | 95.6 → 89.8 | 30.8 → 30.2 |
+| Still page, moving cursor, 60 fps | 0.56 MB | 0.17 MB | 70% | 96.49 → 95.31 | 96.2 → 95.2 | 40.1 → 38.8 |
+| Web page with animation, 30 fps | 0.86 MB | 0.18 MB | 79% | 97.37 → 95.31 | 96.1 → 94.5 | 42.8 → 41.3 |
+| Window dragging, 60 fps | 14.47 MB | 1.55 MB | 89% | 97.95 → 94.21 | 95.7 → 91.3 | 35.9 → 34.8 |
 
-The median is 77% smaller. Recordings from `main` at `05d1b99` shrink more, because they start larger: 11.99 to 1.95 MB (scrolling), 4.13 to 0.56 MB (terminal), and 24.26 to 2.10 MB (dragging).
+The median is 79% smaller.
 
-- **Time.** With 16 GB of memory or more, 10 s of video took 2.0 s (30 fps) and 4.5 s (60 fps). With less memory Navi uses a slower setting: 3.6 and 9.5 s. A hot or busy Mac took up to 16 s.
-- **Memory.** 2.0 GB at the peak, or about 1.4 GB with the slower setting.
+The first version used SVT-AV1 as it comes, at preset 8. The current one uses preset 9 with the changes in `scripts/svt-av1/`. Same clips, same Mac, two runs each in turn:
+
+| | First version | Now |
+|---|---:|---:|
+| 2 min 4 s of scrolling, 2,268 frames | 20.4–21.7 s | 16.3–17.1 s |
+| 10 s clips, 30 fps / 60 fps | 1.2–1.9 s / 2.2–4.2 s | 0.9–1.5 s / 1.5–3.1 s |
+| Processor time, 2-minute clip | 162–173 s | 111–117 s |
+| Peak memory, 2-minute clip | 1.78 GB | 1.02 GB |
+| Memory Navi still holds afterwards | 470–630 MB | 24–58 MB |
+| Peak memory, setting for Macs under 16 GB | 1.31 GB | 0.79 GB |
+| Library in the repo | 9.7 MB | 4.0 MB |
+| Installed app / download | 73.1 / 31.9 MB | 68.4 / 30.1 MB |
+| Busy 60 fps app beside it, late frames (three runs) | 14–17% | 5–13% |
+
+- **Quality given up.** The mean VMAF is 0.5 to 1.2 lower than the first version and the worst frame 0.6 to 2.1 lower. Text stays readable in the worst frame of the scrolling and terminal clips.
+- **Memory** is the footprint Activity Monitor shows. The encoder holds pictures for motion search, so the peak depends on the picture size, not the length.
+- **Macs under 16 GB** use a slower setting: 24 s for the 2-minute clip on this Mac, where the first version took 38 s.
+
+Tried and left out: preset 10 and up (files 55 to 90% larger), hardware HEVC (1.2 to 2 times larger), two halves at once (11 s but 2.7 GB), smaller frame pools (100 to 180 MB less, 35% slower), a lower thread priority (three times slower on a busy Mac), link-time and profile-guided optimization (no faster).
 
 ### Recording benchmark
 

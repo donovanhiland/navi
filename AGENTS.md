@@ -430,7 +430,11 @@ video editor.
   does not (`SmallFileText.plays`; `VTIsHardwareDecodeSupported` said yes on a Mac with no decoder). The button shows the percent, and a second press or closing the card stops it.
   Copy, Save, and drag then use the small file, named `… small.mp4`. Trim makes it again. It is hidden on Intel.
   The encoder is SVT-AV1 (BSD), a prebuilt library in `Packages/NaviRecording/Vendor`, built from a pinned
-  commit by `scripts/build-svt-av1.sh`; its license ships in the app. Settings: preset 8, CRF 40, screen tools on.
+  commit by `scripts/build-svt-av1.sh`; its license ships in the app. Settings: preset 9, CRF 41, screen tools on.
+  Navi patches it (`scripts/svt-av1/`): upstream turns the screen tools off at preset 9, and its freed memory stayed
+  with Navi after the file was done (`large-blocks.h`). The library leaves out 10-bit video and the Intel encoder (a stub).
+  A change to the settings or the patch needs every frame scored, the worst one too, and the time, peak memory, and
+  memory left from `SmallFileBench`.
 - Save puts files in the macOS screenshot folder (`defaults read com.apple.screencapture location`),
   as `Navi 2026-11-06 at 16.10.12.png`, or on the Desktop when that folder is missing.
   Navi's `capture.saveFolder` key overrides both (`CaptureSettings.saveFolder`).

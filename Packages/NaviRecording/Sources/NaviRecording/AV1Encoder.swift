@@ -3,8 +3,8 @@ import Foundation
 import SvtAv1Enc
 
 final class AV1Encoder {
-    static let quality = 40
-    static let preset = 8
+    static let quality = 41
+    static let preset = 9
     static let keyFrameSeconds = 10
     static let parallelism = ProcessInfo.processInfo.physicalMemory < 15 << 30 ? 3 : 4
 
@@ -56,6 +56,7 @@ final class AV1Encoder {
             ("width", width), ("height", height), ("fps-num", framesPerSecond), ("fps-denom", 1), ("input-depth", 8),
             ("preset", preset), ("crf", quality), ("keyint", keyFrameSeconds * framesPerSecond), ("scm", 1),
             ("lp", parallelism), ("hierarchical-levels", 3), ("qp-scale-compress-strength", 3),
+            ("lookahead", 0), ("enable-tf", 0), ("enable-mfmv", 0),
             ("color-primaries", Int(color.primaries)), ("transfer-characteristics", Int(color.transfer)),
             ("matrix-coefficients", Int(color.matrix)),
         ]

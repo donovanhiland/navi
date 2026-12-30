@@ -42,6 +42,8 @@ public enum RecordingError: Error, Sendable, LocalizedError {
     case noFrames
     case writerFailed(String)
     case gifFailed(String)
+    case smallFileFailed(String)
+    case alreadySmall
 
     public var errorDescription: String? {
         switch self {
@@ -52,6 +54,8 @@ public enum RecordingError: Error, Sendable, LocalizedError {
         case .noFrames: "The recording has no video frames."
         case .writerFailed(let reason): "Writing the video failed: \(reason)"
         case .gifFailed(let reason): "Making the GIF failed: \(reason)"
+        case .smallFileFailed(let reason): "Making the small file failed: \(reason)"
+        case .alreadySmall: "This recording is already as small as Navi can make it."
         }
     }
 }

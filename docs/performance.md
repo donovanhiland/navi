@@ -106,6 +106,23 @@ Of those 81 ms, about 70 ms is ScreenCaptureKit's capture; key to handler is 2�
 
 Plain Debug builds do not optimize `PNGEncoder`, so the card step is slower there than with ImageIO. Measure with `-O` or Release.
 
+### Small file
+
+Apple M4 Pro, December 2026. The card's Small file button, run on finished recordings and scored on every frame against lossless 3024 × 1964 clips. "Recording" is the file it starts from, made with the encoder of PR 87.
+
+| Clip | Recording | Small file | Smaller | VMAF mean | VMAF worst frame | Text (dB) |
+|---|---:|---:|---:|---|---|---|
+| Fast code scrolling, 30 fps | 8.36 MB | 1.76 MB | 79% | 98.20 → 97.36 | 95.7 → 92.7 | 36.6 → 35.5 |
+| Colored terminal text, 30 fps | 0.80 MB | 0.42 MB | 48% | 96.32 → 94.64 | 95.6 → 91.1 | 30.8 → 30.3 |
+| Still page, moving cursor, 60 fps | 0.56 MB | 0.18 MB | 67% | 96.49 → 95.79 | 96.2 → 95.8 | 40.1 → 39.6 |
+| Web page with animation, 30 fps | 0.86 MB | 0.20 MB | 77% | 97.37 → 95.78 | 96.1 → 95.2 | 42.8 → 42.2 |
+| Window dragging, 60 fps | 14.47 MB | 1.61 MB | 89% | 97.95 → 95.39 | 95.7 → 92.8 | 35.9 → 35.2 |
+
+The median is 77% smaller. Recordings from `main` at `05d1b99` shrink more, because they start larger: 11.99 to 1.95 MB (scrolling), 4.13 to 0.56 MB (terminal), and 24.26 to 2.10 MB (dragging).
+
+- **Time.** With 16 GB of memory or more, 10 s of video took 2.0 s (30 fps) and 4.5 s (60 fps). With less memory Navi uses a slower setting: 3.6 and 9.5 s. A hot or busy Mac took up to 16 s.
+- **Memory.** 2.0 GB at the peak, or about 1.4 GB with the slower setting.
+
 ### Recording benchmark
 
 ```sh

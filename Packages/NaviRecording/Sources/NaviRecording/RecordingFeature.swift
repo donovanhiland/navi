@@ -83,6 +83,14 @@ public final class RecordingFeature {
         try await GIFExporter.makeGIF(from: url)
     }
 
+    public nonisolated static var canMakeSmallFiles: Bool { SmallFileExporter.isAvailable }
+
+    public nonisolated static func makeSmallFile(
+        from url: URL, onProgress: @escaping @Sendable (Double) -> Void
+    ) async throws -> URL {
+        try await SmallFileExporter.makeSmallFile(from: url, onProgress: onProgress)
+    }
+
     public func trim(_ url: URL) async -> URL? {
         await TrimWindow.trim(url)
     }

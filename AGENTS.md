@@ -419,9 +419,17 @@ video editor.
 - The history keeps a recording as MP4, with `<id>.preview.png` for its
   thumbnail; paste from history pastes the file. Background clears the
   `.navi` markup, so the next markup starts from the background image.
-- Recording cards show the duration, an MP4/GIF switch on hover, and Trim in
+- Recording cards show the duration, an MP4 / GIF / Small file switch on hover, and Trim in
   the bottom-left corner (`⌘E` on hover). Pin, markup, OCR, and background are
   for images only.
+- **Small file** (`NaviRecording`'s `SmallFileExporter`, `SmallFileJob`, `AV1Encoder`) makes an AV1
+  copy of the recording for sharing, at its full size and frame rate, with the sound copied as it is.
+  The original and the history item stay H.264, because Macs before M3 and iPhones before 15 Pro have no AV1 decoder. The card always says so
+  ("May not play on older Macs and iPhones") while the mouse is on the button, while the file is made, and while it is
+  selected; keep that warning. The button shows the percent, and a second press or closing the card stops it.
+  Copy, Save, and drag then use the small file, named `… small.mp4`. Trim makes it again. It is hidden on Intel.
+  The encoder is SVT-AV1 (BSD), a prebuilt library in `Packages/NaviRecording/Vendor`, built from a pinned
+  commit by `scripts/build-svt-av1.sh`; its license ships in the app. Settings: preset 8, CRF 40, screen tools on.
 - Save puts files in the macOS screenshot folder (`defaults read com.apple.screencapture location`),
   as `Navi 2026-11-06 at 16.10.12.png`, or on the Desktop when that folder is missing.
   Navi's `capture.saveFolder` key overrides both (`CaptureSettings.saveFolder`).
@@ -618,6 +626,8 @@ cd iOS && xcodegen generate && xcodebuild -project NaviPhone.xcodeproj -scheme N
 cd Packages/NaviClipboard && swift run -c release history-bench [--sizes 200,1000,5000] [--corpus ascii|mixed] [--save]  # History list benchmark
 NAVI_HISTORY_SNAPSHOTS=/tmp/navi-history swift test --filter HistorySnapshot  # in NaviClipboard: draws the ⇧⌘V panel to PNGs (each scope, and the order after a dictation)
 swift scripts/comments.swift [--fix]  # fails on any comment in Swift code; --fix removes them
+scripts/build-svt-av1.sh  # rebuilds the AV1 encoder library behind Small file (needs uv)
+cd Packages/NaviRecording && NAVI_SMALL_FILES=<a.mp4,b.mp4> swift test -c release -Xswiftc -enable-testing --filter SmallFileBench  # size and time of small files, written beside the originals
 scripts/tests/run.sh    # release script tests (plan, notes HTML, Sparkle signature checker, PR title)
 scripts/pr-title-check.sh "fix(capture): …"  # checks a PR title the way CI does
 MODE=dry-run VERSION=9.9.9 BUILD=1 NOTES=x SKIP_TESTS=1 scripts/ci-release.sh  # release without Apple keys; nothing published

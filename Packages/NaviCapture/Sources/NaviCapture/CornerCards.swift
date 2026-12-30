@@ -16,12 +16,29 @@ final class Card: Identifiable {
     var savedURL: URL?
     private(set) var video: VideoInfo?
 
+    var smallFileProgress: Double?
+    var smallFileTask: Task<Void, Never>?
+
+    enum VideoFormat {
+        case mp4
+        case gif
+        case small
+    }
+
     struct VideoInfo {
         var mp4: URL
         var gif: URL?
-        var showsGIF = false
+        var small: URL?
+        var format = VideoFormat.mp4
         var duration: TimeInterval
-        var current: URL { showsGIF ? (gif ?? mp4) : mp4 }
+
+        var current: URL {
+            switch format {
+            case .mp4: mp4
+            case .gif: gif ?? mp4
+            case .small: small ?? mp4
+            }
+        }
     }
 
     private var folder: URL {
@@ -55,10 +72,19 @@ final class Card: Identifiable {
     }
 
     var isVideo: Bool { video != nil }
-    var fileExtension: String { video.map { $0.showsGIF ? "gif" : "mp4" } ?? "png" }
+    var fileExtension: String { video.map { $0.format == .gif ? "gif" : "mp4" } ?? "png" }
+    var fileSuffix: String { video?.format == .small ? " small" : "" }
+
+    func cancelSmallFile() {
+        smallFileTask?.cancel()
+        smallFileTask = nil
+        smallFileProgress = nil
+    }
 
     private func writeDragFile() throws {
-        let url = folder.appending(path: CaptureGeometry.fileName(for: createdAt, fileExtension: fileExtension))
+        let url = folder.appending(path: CaptureGeometry.fileName(
+            for: createdAt, fileExtension: fileExtension, suffix: fileSuffix
+        ))
         if url != dragURL, dragURL.path != "/" { try? FileManager.default.removeItem(at: dragURL) }
         dragURL = url
         try? FileManager.default.removeItem(at: url)
@@ -105,7 +131,8 @@ struct CardActions {
     let copyText: (Card) -> Void
     let background: (Card) -> Void
     let trim: (Card) -> Void
-    let setGIF: (Card, Bool) -> Void
+    let setFormat: (Card, Card.VideoFormat) -> Void
+    var makesSmallFiles: () -> Bool = { false }
 }
 
 @MainActor
@@ -132,6 +159,8 @@ final class CardStack {
         if sparePanel == nil { sparePanel = CardPanel(size: Self.cardSize) }
     }
 
+    var all: [(card: Card, windowNumber: Int)] { entries.map { ($0.card, $0.panel.windowNumber) } }
+
     func show(_ card: Card, on screen: NSScreen?) {
         let panel = sparePanel ?? CardPanel(size: Self.cardSize)
         sparePanel = nil
@@ -148,6 +177,7 @@ final class CardStack {
     func close(_ card: Card) {
         guard let index = entries.firstIndex(where: { $0.card.id == card.id }) else { return }
         let panel = entries.remove(at: index).panel
+        card.cancelSmallFile()
         timers.removeValue(forKey: card.id)?.invalidate()
         hovered.remove(card.id)
         if cardKeysOwner == card.id { removeCardKeys() }
@@ -294,8 +324,20 @@ struct CornerCardView: View {
     let actions: CardActions?
     let onHover: (Bool) -> Void
 
-    @State private var isHovering = false
+    @State private var isHovering: Bool
+    @State private var isOverSmallFile: Bool
     @State private var copied = false
+
+    init(
+        card: Card, actions: CardActions?, isHovering: Bool = false, isOverSmallFile: Bool = false,
+        onHover: @escaping (Bool) -> Void
+    ) {
+        self.card = card
+        self.actions = actions
+        self.onHover = onHover
+        _isHovering = State(initialValue: isHovering)
+        _isOverSmallFile = State(initialValue: isOverSmallFile)
+    }
 
     var body: some View {
         ZStack {
@@ -305,7 +347,7 @@ struct CornerCardView: View {
                 .aspectRatio(contentMode: .fit)
                 .blur(radius: isHovering ? 8 : 0)
             if let video = card.video, !isHovering {
-                Text(Self.duration(video.duration) + (video.showsGIF ? "  GIF" : ""))
+                Text(Self.duration(video.duration) + Self.label(video.format))
                     .font(.system(size: 10.5, weight: .semibold).monospacedDigit())
                     .foregroundStyle(.white)
                     .padding(.horizontal, 6)
@@ -322,6 +364,7 @@ struct CornerCardView: View {
         .animation(.easeOut(duration: 0.15), value: isHovering)
         .onHover { hovering in
             isHovering = hovering
+            if !hovering { isOverSmallFile = false }
             onHover(hovering)
         }
         .onDrag {
@@ -332,7 +375,13 @@ struct CornerCardView: View {
         .contextMenu {
             if let video = card.video {
                 Button("Trim…") { actions?.trim(card) }
-                Button(video.showsGIF ? "Use MP4" : "Convert to GIF") { actions?.setGIF(card, !video.showsGIF) }
+                if video.format != .mp4 { Button("Use MP4") { actions?.setFormat(card, .mp4) } }
+                if video.format != .gif { Button("Convert to GIF") { actions?.setFormat(card, .gif) } }
+                if makesSmallFiles, video.format != .small {
+                    Button(card.smallFileProgress == nil ? "Make Small File (May Not Play on Older Devices)" : "Stop Making Small File") {
+                        actions?.setFormat(card, .small)
+                    }
+                }
             } else {
                 Button("Annotate") { actions?.annotate(card) }
                 Button("Pin to Screen") { actions?.pin(card) }
@@ -357,11 +406,13 @@ struct CornerCardView: View {
                 bigButton("Save") { actions?.save(card) }
                 if let video = card.video {
                     HStack(spacing: 4) {
-                        formatButton("MP4", on: !video.showsGIF) { actions?.setGIF(card, false) }
-                        formatButton("GIF", on: video.showsGIF) { actions?.setGIF(card, true) }
+                        formatButton("MP4", on: video.format == .mp4) { actions?.setFormat(card, .mp4) }
+                        formatButton("GIF", on: video.format == .gif) { actions?.setFormat(card, .gif) }
+                        if makesSmallFiles { smallFileButton(video) }
                     }
                 }
             }
+            .offset(y: card.isVideo && makesSmallFiles ? -7 : 0)
             VStack {
                 HStack {
                     if !card.isVideo {
@@ -382,15 +433,55 @@ struct CornerCardView: View {
                 }
             }
             .padding(6)
+            if showsSmallFileNote { smallFileNote }
         }
     }
 
-    private func formatButton(_ title: String, on: Bool, action: @escaping () -> Void) -> some View {
+    private var makesSmallFiles: Bool { actions?.makesSmallFiles() ?? false }
+
+    private var showsSmallFileNote: Bool {
+        isOverSmallFile || card.smallFileProgress != nil || card.video?.format == .small
+    }
+
+    private func smallFileButton(_ video: Card.VideoInfo) -> some View {
+        let title = card.smallFileProgress.map { "\(Int($0 * 100))%" } ?? "Small file"
+        return formatButton(title, on: video.format == .small, width: 64) { actions?.setFormat(card, .small) }
+            .onHover { isOverSmallFile = $0 }
+            .accessibilityLabel(card.smallFileProgress == nil ? "Small file" : "Stop making the small file, \(title) done")
+            .accessibilityHint(Self.smallFileWarning)
+    }
+
+    static let smallFileWarning = "May not play on older Macs and iPhones"
+
+    private var smallFileNote: some View {
+        Text(Self.smallFileWarning)
+            .font(.system(size: 10, weight: .medium))
+            .foregroundStyle(.white)
+            .multilineTextAlignment(.center)
+            .frame(width: 112)
+            .padding(.vertical, 2)
+            .background(RoundedRectangle(cornerRadius: 5).fill(.black.opacity(0.75)))
+            .frame(maxHeight: .infinity, alignment: .bottom)
+            .padding(.bottom, 3)
+            .allowsHitTesting(false)
+    }
+
+    static func label(_ format: Card.VideoFormat) -> String {
+        switch format {
+        case .mp4: ""
+        case .gif: "  GIF"
+        case .small: "  Small file"
+        }
+    }
+
+    private func formatButton(
+        _ title: String, on: Bool, width: CGFloat = 40, action: @escaping () -> Void
+    ) -> some View {
         Button(action: action) {
             Text(title)
-                .font(.system(size: 11, weight: .semibold))
+                .font(.system(size: 11, weight: .semibold).monospacedDigit())
                 .foregroundStyle(on ? Color.black : .white)
-                .frame(width: 40, height: 20)
+                .frame(width: width, height: 20)
                 .background(RoundedRectangle(cornerRadius: 5).fill(on ? Color.white : .white.opacity(0.25)))
         }
         .buttonStyle(.plain)

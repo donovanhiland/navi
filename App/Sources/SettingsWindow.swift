@@ -119,9 +119,16 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
         model.clearHistory = { [app] in app.inbox.clearUnpinned() }
         model.isUpdateWaiting = { [app] in app.updates.isWaiting }
         model.restartToUpdate = { [app] in app.updates.restartToUpdate() }
+        #if DEBUG
+        model.checkForUpdates = {
+            guard let releases = URL(string: "https://github.com/donovanhiland/navi/releases") else { return }
+            NSWorkspace.shared.open(releases)
+        }
+        #else
         model.checkForUpdates = { [app, model] in
             if app.updates.isWaiting { model.refresh() } else { app.updates.checkForUpdates() }
         }
+        #endif
         let telemetry = app.telemetry
         model.usageSharing = [
             .init(

@@ -746,7 +746,8 @@ body becomes the commit body.
 Share
 `https://github.com/donovanhiland/navi/releases/latest/download/Navi.zip`.
 Navi checks `…/releases/latest/download/appcast.xml` daily and from Settings, About,
-"Check Now". Debug builds never update themselves.
+"Check Now". Debug builds never update themselves; their Check Now opens the releases page,
+like Windows dev builds.
 
 **Installing a waiting update** (`App/Sources/AppUpdates.swift`; the rules are
 `NaviCore`'s `UpdateRestart`). Sparkle installs a silent update only when the app quits,
